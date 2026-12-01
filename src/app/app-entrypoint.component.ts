@@ -18,7 +18,7 @@ export class AppEntrypointComponent implements OnInit {
     merge(
       this.translateService.onLangChange,
       this.translateService.onTranslationChange,
-      this.translateService.onDefaultLangChange
+      this.translateService.onFallbackLangChange
     )
       .pipe(mergeMap(() => this.translateService.get('primeng')))
       .subscribe((res) => this.config.setTranslation(res))

@@ -21,29 +21,23 @@ import { UserService } from '@onecx/angular-integration-interface'
 import { environment } from 'src/environments/environment'
 import { OneCXChatToggleComponent } from './chat-toggle.component'
 
-bootstrapRemoteComponent(
-  OneCXChatToggleComponent,
-  'ocx-chat-toggle-component',
-  environment.production,
-  [
-    provideHttpClient(withInterceptorsFromDi()),
-    { provide: REMOTE_COMPONENT_CONFIG, useValue: new ReplaySubject<RemoteComponentConfig>(1) },
-    provideThemeConfig(),
-    provideTranslationPathFromMeta(import.meta.url, 'assets/i18n/'),
-    provideTranslateService({
-      fallbackLang: 'en',
-      loader: provideTranslateLoader(OnecxTranslateLoader),
-      missingTranslationHandler: provideMissingTranslationHandler(MultiLanguageMissingTranslationHandler)
-    }),
-    importProvidersFrom(AngularAcceleratorModule, AngularAuthModule),
-    provideAnimations(),
-    provideRouter([
-      {
-        path: '**',
-        children: []
-      }
-    ]),
-    provideAppInitializer(() => inject(UserService).isInitialized)
-  ],
-  { usePortalLayoutStyles: false }
-).catch((err) => console.error(err))
+bootstrapRemoteComponent(OneCXChatToggleComponent, 'ocx-chat-toggle-component', environment.production, [
+  provideHttpClient(withInterceptorsFromDi()),
+  { provide: REMOTE_COMPONENT_CONFIG, useValue: new ReplaySubject<RemoteComponentConfig>(1) },
+  provideThemeConfig(),
+  provideTranslationPathFromMeta(import.meta.url, 'assets/i18n/'),
+  provideTranslateService({
+    fallbackLang: 'en',
+    loader: provideTranslateLoader(OnecxTranslateLoader),
+    missingTranslationHandler: provideMissingTranslationHandler(MultiLanguageMissingTranslationHandler)
+  }),
+  importProvidersFrom(AngularAcceleratorModule, AngularAuthModule),
+  provideAnimations(),
+  provideRouter([
+    {
+      path: '**',
+      children: []
+    }
+  ]),
+  provideAppInitializer(() => inject(UserService).isInitialized)
+]).catch((err) => console.error(err))

@@ -1,4 +1,4 @@
-import { z, ZodTypeAny } from 'zod'
+import { z } from 'zod'
 import { ChatSearchCriteria as _ChatSearchCriteria, ChatType } from 'src/app/shared/generated'
 
 export const chatSearchCriteriasSchema = z.object({
@@ -9,6 +9,6 @@ export const chatSearchCriteriasSchema = z.object({
   topic: z.string().optional(),
   participant: z.string().optional(),
   appId: z.string().optional()
-} satisfies Partial<Record<keyof _ChatSearchCriteria, ZodTypeAny>>)
+} satisfies Partial<Record<keyof _ChatSearchCriteria, z.ZodType>>)
 
 export type ChatSearchCriteria = z.infer<typeof chatSearchCriteriasSchema>

@@ -59,6 +59,13 @@ export default [
     .map((config) => ({
       ...config,
       files: ['**/*.ts'],
+      languageOptions: {
+        ...config.languageOptions,
+        parserOptions: {
+          ...config.languageOptions?.parserOptions,
+          project: ['./tsconfig.app.json', './tsconfig.spec.json']
+        }
+      },
       rules: {
         ...config.rules,
         'no-unused-vars': 'off',
@@ -70,6 +77,7 @@ export default [
           }
         ],
         '@typescript-eslint/no-explicit-any': 'off',
+        '@typescript-eslint/no-deprecated': 'warn',
         '@typescript-eslint/no-non-null-assertion': 'off',
         '@angular-eslint/directive-selector': [
           'error',

@@ -34,43 +34,37 @@ function userProfileInitializer(userService: UserService) {
   }
 }
 
-bootstrapRemoteComponent(
-  OneCXChatPanelComponent,
-  'ocx-chat-panel-component',
-  environment.production,
-  [
-    provideHttpClient(withInterceptorsFromDi()),
-    { provide: REMOTE_COMPONENT_CONFIG, useValue: new ReplaySubject<RemoteComponentConfig>(1) },
-    providePortalDialogService(),
-    provideThemeConfig(),
-    provideTranslationPathFromMeta(import.meta.url, 'assets/i18n/'),
-    provideTranslateService({
-      fallbackLang: 'en',
-      loader: provideTranslateLoader(OnecxTranslateLoader),
-      missingTranslationHandler: provideMissingTranslationHandler(MultiLanguageMissingTranslationHandler)
-    }),
-    importProvidersFrom(
-      AngularAcceleratorModule,
-      AngularAuthModule,
-      StoreRouterConnectingModule.forRoot(),
-      StoreModule.forRoot({}),
-      StoreModule.forFeature(chatAssistantFeature),
-      StoreDevtoolsModule.instrument(),
-      EffectsModule.forRoot([]),
-      EffectsModule.forFeature([ChatAssistantEffects])
-    ),
-    provideAnimations(),
-    provideRouter([
-      {
-        path: '**',
-        children: []
-      }
-    ]),
-    provideAppInitializer(() => {
-      const initializerFn = userProfileInitializer(inject(UserService))
-      return initializerFn()
-    }),
-    ChatInternalService
-  ],
-  { usePortalLayoutStyles: false }
-).catch((err) => console.error(err))
+bootstrapRemoteComponent(OneCXChatPanelComponent, 'ocx-chat-panel-component', environment.production, [
+  provideHttpClient(withInterceptorsFromDi()),
+  { provide: REMOTE_COMPONENT_CONFIG, useValue: new ReplaySubject<RemoteComponentConfig>(1) },
+  providePortalDialogService(),
+  provideThemeConfig(),
+  provideTranslationPathFromMeta(import.meta.url, 'assets/i18n/'),
+  provideTranslateService({
+    fallbackLang: 'en',
+    loader: provideTranslateLoader(OnecxTranslateLoader),
+    missingTranslationHandler: provideMissingTranslationHandler(MultiLanguageMissingTranslationHandler)
+  }),
+  importProvidersFrom(
+    AngularAcceleratorModule,
+    AngularAuthModule,
+    StoreRouterConnectingModule.forRoot(),
+    StoreModule.forRoot({}),
+    StoreModule.forFeature(chatAssistantFeature),
+    StoreDevtoolsModule.instrument(),
+    EffectsModule.forRoot([]),
+    EffectsModule.forFeature([ChatAssistantEffects])
+  ),
+  provideAnimations(),
+  provideRouter([
+    {
+      path: '**',
+      children: []
+    }
+  ]),
+  provideAppInitializer(() => {
+    const initializerFn = userProfileInitializer(inject(UserService))
+    return initializerFn()
+  }),
+  ChatInternalService
+]).catch((err) => console.error(err))
