@@ -1,6 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing'
 
-import { AngularAcceleratorModule } from '@onecx/angular-accelerator'
 import { provideTranslateTestingService } from '@onecx/angular-testing'
 
 import { Chat, ChatType } from 'src/app/shared/generated'
@@ -12,7 +11,7 @@ describe('ChatListComponent', () => {
 
   beforeEach(async () => {
     await TestBed.configureTestingModule({
-      imports: [ChatListComponent, AngularAcceleratorModule],
+      imports: [ChatListComponent],
       providers: [
         provideTranslateTestingService({
           de: require('src/assets/i18n/de.json'),

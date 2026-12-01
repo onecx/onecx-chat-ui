@@ -2,8 +2,6 @@ import { ComponentFixture, TestBed } from '@angular/core/testing'
 import { ActivatedRoute } from '@angular/router'
 import { provideHttpClientTesting } from '@angular/common/http/testing'
 import { TestbedHarnessEnvironment } from '@angular/cdk/testing/testbed'
-import { BrowserAnimationsModule } from '@angular/platform-browser/animations'
-import { LetDirective } from '@ngrx/component'
 import { ofType } from '@ngrx/effects'
 import { Store } from '@ngrx/store'
 import { MockStore, provideMockStore } from '@ngrx/store/testing'
@@ -12,16 +10,11 @@ import { of, firstValueFrom } from 'rxjs'
 
 import { PrimeIcons } from 'primeng/api'
 
-import { BreadcrumbService, AngularAcceleratorModule } from '@onecx/angular-accelerator'
+import { BreadcrumbService } from '@onecx/angular-accelerator'
 import { UserService } from '@onecx/angular-integration-interface'
 import { provideAppStateServiceMock, provideUserServiceMock } from '@onecx/angular-integration-interface/mocks'
 import { provideTranslateTestingService } from '@onecx/angular-testing'
-import {
-  AlwaysGrantPermissionChecker,
-  HAS_PERMISSION_CHECKER,
-  PortalPageComponent,
-  PermissionService
-} from '@onecx/angular-utils'
+import { AlwaysGrantPermissionChecker, HAS_PERMISSION_CHECKER, PermissionService } from '@onecx/angular-utils'
 
 import { ChatType, Message, MessageType } from 'src/app/shared/generated'
 import { ChatDetailsComponent } from './chat-details.component'
@@ -85,13 +78,7 @@ describe('ChatDetailsComponent', () => {
 
   beforeEach(async () => {
     await TestBed.configureTestingModule({
-      imports: [
-        ChatDetailsComponent,
-        AngularAcceleratorModule,
-        PortalPageComponent,
-        LetDirective,
-        BrowserAnimationsModule
-      ],
+      imports: [ChatDetailsComponent],
       providers: [
         provideHttpClientTesting(),
         provideMockStore({

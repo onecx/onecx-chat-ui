@@ -6,7 +6,6 @@ import { TranslateService } from '@ngx-translate/core'
 import { of, firstValueFrom, Observable } from 'rxjs'
 
 import { MenuItem } from 'primeng/api'
-import { ButtonModule } from 'primeng/button'
 import { Scroller, ScrollerLazyLoadEvent } from 'primeng/scroller'
 import { Tooltip } from 'primeng/tooltip'
 
@@ -26,7 +25,7 @@ describe('ChatListScreenComponent', () => {
 
   beforeEach(async () => {
     await TestBed.configureTestingModule({
-      imports: [ChatListScreenComponent, ChatHeaderComponent, ButtonModule],
+      imports: [ChatListScreenComponent, ChatHeaderComponent],
       providers: [
         DatePipe,
         {

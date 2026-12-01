@@ -3,7 +3,6 @@ import { provideHttpClientTesting } from '@angular/common/http/testing'
 import { SimpleChange } from '@angular/core'
 import { ComponentFixture, TestBed } from '@angular/core/testing'
 
-import { AngularAcceleratorModule } from '@onecx/angular-accelerator'
 import { AuthProxyService } from '@onecx/angular-auth'
 import { provideTranslateTestingService } from '@onecx/angular-testing'
 
@@ -51,7 +50,7 @@ describe('ChatComponent', () => {
 
   beforeEach(async () => {
     await TestBed.configureTestingModule({
-      imports: [ChatComponent, AngularAcceleratorModule],
+      imports: [ChatComponent],
       providers: [
         provideHttpClient(),
         provideHttpClientTesting(),

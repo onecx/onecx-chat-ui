@@ -1,7 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing'
 import { TranslateService } from '@ngx-translate/core'
 
-import { AngularAcceleratorModule } from '@onecx/angular-accelerator'
 import { provideTranslateTestingService } from '@onecx/angular-testing'
 
 import { NewMessageIndicatorComponent } from './new-message-indicator.component'
@@ -13,7 +12,7 @@ describe('NewMessageIndicatorComponent', () => {
 
   beforeEach(async () => {
     await TestBed.configureTestingModule({
-      imports: [NewMessageIndicatorComponent, AngularAcceleratorModule],
+      imports: [NewMessageIndicatorComponent],
       providers: [
         provideTranslateTestingService({
           de: require('src/assets/i18n/de.json'),

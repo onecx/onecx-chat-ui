@@ -2,12 +2,9 @@ import { provideHttpClient } from '@angular/common/http'
 import { provideHttpClientTesting } from '@angular/common/http/testing'
 import { SimpleChanges } from '@angular/core'
 import { ComponentFixture, TestBed } from '@angular/core/testing'
-import { ReactiveFormsModule } from '@angular/forms'
-import { LetDirective } from '@ngrx/component'
 import { MockStore, provideMockStore } from '@ngrx/store/testing'
 import { Subject } from 'rxjs'
 
-import { AngularAcceleratorModule } from '@onecx/angular-accelerator'
 import { provideTranslateTestingService } from '@onecx/angular-testing'
 import { NotificationService } from '@onecx/angular-integration-interface'
 
@@ -27,7 +24,7 @@ describe('ChatAssistantComponent', () => {
     notificationTopic = new Subject<any>()
 
     await TestBed.configureTestingModule({
-      imports: [ChatAssistantComponent, AngularAcceleratorModule, LetDirective, ReactiveFormsModule],
+      imports: [ChatAssistantComponent],
       providers: [
         provideHttpClient(),
         provideHttpClientTesting(),

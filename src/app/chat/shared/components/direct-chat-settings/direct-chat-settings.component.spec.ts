@@ -1,5 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing'
-import { FormGroup, FormControl, Validators, ReactiveFormsModule } from '@angular/forms'
+import { FormGroup, FormControl, Validators } from '@angular/forms'
 
 import { provideTranslateTestingService } from '@onecx/angular-testing'
 
@@ -12,7 +12,7 @@ describe('DirectChatSettingsComponent', () => {
 
   beforeEach(async () => {
     await TestBed.configureTestingModule({
-      imports: [DirectChatSettingsComponent, ReactiveFormsModule],
+      imports: [DirectChatSettingsComponent],
       providers: [
         provideTranslateTestingService({
           de: require('src/assets/i18n/de.json'),

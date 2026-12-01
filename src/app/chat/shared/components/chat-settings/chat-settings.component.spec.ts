@@ -1,5 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing'
-import { ReactiveFormsModule, FormControl, FormGroup, Validators } from '@angular/forms'
+import { FormControl, FormGroup, Validators } from '@angular/forms'
 import { TestbedHarnessEnvironment } from '@angular/cdk/testing/testbed'
 
 import { provideTranslateTestingService } from '@onecx/angular-testing'
@@ -15,7 +15,7 @@ describe('ChatSettingsComponent', () => {
 
   beforeEach(async () => {
     await TestBed.configureTestingModule({
-      imports: [ChatSettingsComponent, ReactiveFormsModule],
+      imports: [ChatSettingsComponent],
       providers: [
         provideTranslateTestingService({
           de: require('src/assets/i18n/de.json'),

@@ -26,6 +26,8 @@ import { InputTextModule } from 'primeng/inputtext'
 import { SelectModule } from 'primeng/select'
 import { TextareaModule } from 'primeng/textarea'
 
+import { AngularAcceleratorModule } from '@onecx/angular-accelerator'
+
 import { ChatAgent } from 'src/app/chat/pages/chat-assistant/chat-assistant.state'
 import { ChatMessage } from './chat.viewmodel'
 import { TooltipModule } from 'primeng/tooltip'
@@ -39,6 +41,7 @@ import { voiceCaptureSupported } from '../../services/voice.service'
 @Component({
   selector: 'app-chat',
   imports: [
+    AngularAcceleratorModule,
     AvatarModule,
     ButtonModule,
     CardModule,
