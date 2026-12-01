@@ -17,7 +17,7 @@ import {
 } from '@angular/core'
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop'
 import { FormControl, FormGroup, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms'
-import { TranslateModule, TranslateService } from '@ngx-translate/core'
+import { TranslateModule } from '@ngx-translate/core'
 
 import { AvatarModule } from 'primeng/avatar'
 import { ButtonModule } from 'primeng/button'
@@ -65,7 +65,6 @@ import { voiceCaptureSupported } from '../../services/voice.service'
   styleUrls: ['./chat.component.scss', './chat-input.scss', './chat-message-content.scss', './chat-streaming.scss']
 })
 export class ChatComponent implements AfterViewInit, AfterViewChecked, OnChanges {
-  private readonly translateService = inject(TranslateService)
   private readonly chatScrollService = inject(ChatScrollService)
   private readonly changeDetectorRef = inject(ChangeDetectorRef)
   private readonly destroyRef = inject(DestroyRef)
@@ -283,5 +282,9 @@ export class ChatComponent implements AfterViewInit, AfterViewChecked, OnChanges
     this.chatScrollService.scrollToBottom(behavior)
     this.chatScrollService.resetToBottom()
     this.changeDetectorRef.markForCheck()
+  }
+
+  isAgentTranslationKey(labelKey: string): boolean {
+    return !!labelKey?.startsWith('CHAT.')
   }
 }

@@ -590,4 +590,10 @@ describe('ChatComponent', () => {
       expect(disconnect).toHaveBeenCalled()
     })
   })
+
+  describe('isAgentTranslationKey', () => {
+    it('should identify a CHAT translation key', () => {
+      expect(component.isAgentTranslationKey('CHAT.AGENTS.DEFAULT')).toBe(true)
+    })
+  })
 })
