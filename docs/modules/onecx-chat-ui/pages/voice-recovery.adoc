@@ -1,0 +1,98 @@
+= Voice recovery
+
+A voice session survives a short loss of the connection and passing failures of speech recognition
+and of saving the conversation. The user stays in the focused voice view and continues in the
+same voice session. This page describes what the user sees and how chat-ui behaves. The protocol
+is described in the onecx-pipecat documentation
+(https://github.com/onecx/onecx-pipecat/blob/main/docs/modules/ROOT/pages/voice-session.adoc[Voice session],
+section _Recovery and failure semantics_). Recovery needs onecx-pipecat protocol version 5. With an
+older voice service a lost connection ends the voice session, as described in
+xref:voice.adoc[Voice chat].
+
+== Lost connection
+
+When the connection to the voice service is lost while a session runs, the voice view stays open
+and shows *Reconnecting*:
+
+* No microphone audio is sent and the waveform pauses. The microphone itself stays open, so the
+  browser does not ask for it again.
+* The assistant's audio stops at once.
+* The live caption of what the user was saying is removed; it was never saved.
+* An answer that was still arriving is removed. The voice service saved only the part that had
+  been delivered, and that part comes back when the history is reloaded.
+
+chat-ui then opens a new connection and resumes the session with the user's current tokens. The
+voice service checks them again: they must belong to the same user and tenant, and the user must
+still have access to the chat and to voice.
+
+* *Resumed:* the voice view shows the live state again and the user continues speaking in the same
+  session. The chat history is reloaded from the backend (see <<replay>>).
+* *Not yet possible:* while the voice service cannot restore the session yet, or the voice service
+  is not reachable, chat-ui tries again: right away, then after 0.5, 1, 2 and 4 seconds and then
+  every 5 seconds. An attempt that gets no answer within 10 seconds counts as failed.
+* *Refused or expired:* the session ends and the typed composer returns with a message:
+** the session no longer exists, for example because it expired, or no attempt succeeded within
+   60 seconds: _the connection was lost_;
+** the login could not be verified, belongs to another user, or access to the chat or to voice was
+   withdrawn: _the connection could not be restored with your access_.
+
+The voice service keeps a disconnected session for `voice.resume_grace_secs` (60 seconds by
+default). chat-ui does not learn this value. It tries for 60 seconds, and it stops earlier when the
+voice service answers that the session no longer exists.
+
+Stopping the voice chat, leaving the chat or losing the `VOICE#USE` permission while reconnecting
+stops the attempts. The disconnected session then expires in the voice service. Every turn that was
+complete when the connection dropped is already saved, and the history is reloaded as after any
+stop.
+
+[#replay]
+== History after a resume
+
+After a resume chat-ui reloads the chat history from onecx-chat-bff. The saved turns replace the
+live voice messages that were shown before the connection dropped, so:
+
+* no turn is shown twice;
+* no partial caption and no undelivered text of an answer comes back;
+* an answer that was cut off, whether by the user speaking or by the lost connection, is marked
+  *Interrupted*. The voice service saves such an answer with the status `INTERRUPTED`, and the
+  chat message carries that status, so the marker also remains after any later reload.
+
+Turns the user speaks after the resume, while the history is still loading, are kept. In a rare
+race one of them is saved before the history is read. It then shows twice until the next reload,
+for example when the voice chat stops.
+
+== Speech recognition failures
+
+When an utterance cannot be recognized, its live caption is removed and a notice asks the user to
+say it again. The session keeps running: the next utterance is recognized again, so the user retries
+by speaking. No button is needed. The notice disappears when the user speaks again, or when the
+voice service reports that speech recognition was restarted.
+
+== Saving failures
+
+When the voice service cannot save the conversation for a moment (for example, onecx-chat-svc is
+not reachable), it retries the save and takes no new turns until it worked, so the history cannot
+diverge:
+
+* the voice view shows *Saving* and a notice that the user can speak again in a moment;
+* no microphone audio is sent and the waveform pauses; an answer that is already being spoken is
+  finished;
+* when the voice service reports that saving works again, the voice view goes back to listening.
+
+A resume also lifts the block, because the voice service saves every pending turn before it
+resumes a session. When a save is rejected for good, the history could diverge. The voice service
+then ends the session, and the typed composer returns with a message that the conversation could
+not be saved.
+
+== Limitations
+
+* *Session affinity:* the voice service keeps its sessions in the memory of one instance. A resume
+  must reach the same instance, so deployments with more than one replica need sticky routing
+  on `/ws/voice` (see the onecx-pipecat
+  https://github.com/onecx/onecx-pipecat/blob/main/docs/modules/ROOT/pages/deployment.adoc[Deployment]
+  documentation). A restart of the instance ends its sessions.
+* *Typed history:* the assistant's context after a resume is rebuilt from the saved voice turns
+  only. Typed messages from before the voice session are missing from it until typed chat is saved
+  as conversation entries too.
+* *Detection:* chat-ui notices a lost connection when the browser closes the WebSocket. A
+  connection that hangs without being closed is noticed only when the browser gives up on it.

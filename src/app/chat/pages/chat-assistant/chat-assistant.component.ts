@@ -30,6 +30,7 @@ import { ChatComponent } from 'src/app/shared/components/chat/chat.component'
 import { Chat, ChatType } from 'src/app/shared/generated'
 import { ChatPanelVisibilityTopic } from 'src/app/shared/topics/chat-panel-visibility.topic'
 import { VoiceConfigService } from 'src/app/shared/services/voice-config.service'
+import { ConnectionInterruption } from 'src/app/shared/services/voice.service'
 import { ChatHeaderComponent } from 'src/app/chat/shared/components/chat-header/chat-header.component'
 import { ChatListScreenComponent } from 'src/app/chat/shared/components/chat-list-screen/chat-list-screen.component'
 import {
@@ -210,6 +211,14 @@ export class ChatAssistantComponent implements OnChanges {
 
   voiceAssistantInterrupted() {
     this.store.dispatch(ChatAssistantActions.voiceAssistantInterrupted())
+  }
+
+  voiceConnectionInterrupted(event: ConnectionInterruption) {
+    this.store.dispatch(ChatAssistantActions.voiceChatReconnecting(event))
+  }
+
+  voiceSessionResumed() {
+    this.store.dispatch(ChatAssistantActions.voiceChatSessionResumed())
   }
 
   voiceUserTranscriptReceived(event: { text: string; isFinal: boolean }) {

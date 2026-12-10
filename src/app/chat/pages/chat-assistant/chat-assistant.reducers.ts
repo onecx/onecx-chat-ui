@@ -1,8 +1,17 @@
 import { createReducer, on } from '@ngrx/store'
 
-import { Chat, ChatType, Message, MessageType } from 'src/app/shared/generated'
+import { Chat, ChatType, MessageType } from 'src/app/shared/generated'
 import { ChatAssistantActions } from './chat-assistant.actions'
-import { CHAT_AGENTS, ChatAgent, ChatAssistantState, DEFAULT_AGENT_ID } from './chat-assistant.state'
+import {
+  CHAT_AGENTS,
+  ChatAgent,
+  ChatAssistantState,
+  DEFAULT_AGENT_ID,
+  isLiveVoiceMessage,
+  LiveMessage,
+  VOICE_BOT_STREAMING_ID,
+  VOICE_USER_STREAMING_ID
+} from './chat-assistant.state'
 
 export const initialState: ChatAssistantState = {
   user: undefined,
@@ -146,15 +155,22 @@ export const chatAssistantReducer = createReducer(
       return state
     }
 
+    const currentMessages = state.currentMessages ?? []
     const pendingMessages = action.preservePendingMessages
-      ? (state.currentMessages ?? []).filter((message) => message.id === 'new' || message.id === 'ai-temp')
+      ? currentMessages.filter((message) => message.id === 'new' || message.id === 'ai-temp')
+      : []
+    // After a resume the saved history replaces the live voice messages from before it. Turns spoken
+    // since the resume are kept until the next reload; one that was already saved when the history was
+    // read shows twice until then.
+    const liveVoiceMessages = action.preserveLiveVoice
+      ? currentMessages.filter((message) => isLiveVoiceMessage(message) && !message.replaceOnReload)
       : []
     return {
       ...state,
       awaitingAssistantResponse: pendingMessages.some((message) => message.id === 'ai-temp')
         ? state.awaitingAssistantResponse
         : false,
-      currentMessages: [...pendingMessages, ...action.messages]
+      currentMessages: [...pendingMessages, ...action.messages, ...liveVoiceMessages]
     }
   }),
   on(ChatAssistantActions.chatSelected, (state: ChatAssistantState, action) => {
@@ -386,7 +402,7 @@ export const chatAssistantReducer = createReducer(
   on(ChatAssistantActions.voiceAssistantInterrupted, (state) => {
     const messages = state.currentMessages ?? []
     // The reply may already be closed by the barge-in's user turn, so the latest voice reply is marked.
-    const isVoiceReply = (m: Message) => m.type === MessageType.Assistant && !!m.id?.startsWith('voice-bot')
+    const isVoiceReply = (m: LiveMessage) => m.type === MessageType.Assistant && !!m.id?.startsWith('voice-bot')
     const index = messages.map(isVoiceReply).lastIndexOf(true)
     if (index < 0) return state
     return {
@@ -394,6 +410,19 @@ export const chatAssistantReducer = createReducer(
       currentMessages: messages.map((m, i) => (i === index ? { ...m, isInterrupted: true } : m))
     }
   }),
+  on(ChatAssistantActions.voiceChatReconnecting, (state, action) => ({
+    ...state,
+    // The partial caption is never saved, and of a reply that was still arriving only the delivered part is.
+    currentMessages: (state.currentMessages ?? []).filter(
+      (m) => m.id !== VOICE_USER_STREAMING_ID && (!action.replyCut || m.id !== VOICE_BOT_STREAMING_ID)
+    )
+  })),
+  on(ChatAssistantActions.voiceChatSessionResumed, (state) => ({
+    ...state,
+    currentMessages: (state.currentMessages ?? []).map((m) =>
+      isLiveVoiceMessage(m) ? { ...m, replaceOnReload: true } : m
+    )
+  })),
   on(ChatAssistantActions.awaitAssistantResponseTimedOut, (state) => ({
     ...state,
     awaitingAssistantResponse: false

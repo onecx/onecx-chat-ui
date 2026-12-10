@@ -1,5 +1,5 @@
 import { ChatMessage } from 'src/app/shared/components/chat/chat.viewmodel'
-import { ChatType, MessageType } from 'src/app/shared/generated'
+import { ChatType, MessageStatus, MessageType } from 'src/app/shared/generated'
 import * as fromSelectors from './chat-assistant.selectors'
 import { CHAT_AGENTS, ChatAssistantState, DEFAULT_AGENT_ID } from './chat-assistant.state'
 import { ChatAssistantViewModel } from './chat-assistant.viewmodel'
@@ -375,6 +375,40 @@ describe('ChatAssistant Selectors', () => {
       )
 
       expect(result.chatTitleKey).toBe('CHAT.TITLE.DEFAULT')
+    })
+
+    describe('interruption indicator', () => {
+      const project = (messages: Parameters<typeof fromSelectors.selectChatAssistantViewModel.projector>[2]) =>
+        fromSelectors.selectChatAssistantViewModel.projector(
+          mockChats,
+          mockCurrentChat,
+          messages,
+          baseMockState,
+          fromSelectors.selectChatTopic.projector(mockCurrentChat, baseMockState)
+        ).currentMessages
+
+      it('should mark a saved reply whose status is INTERRUPTED', () => {
+        const result = project([
+          { id: 'm1', type: MessageType.Assistant, text: 'cut off', status: MessageStatus.Interrupted }
+        ])
+
+        expect(result?.[0].isInterrupted).toBe(true)
+      })
+
+      it('should not mark completed or typed messages', () => {
+        const result = project([
+          { id: 'm1', type: MessageType.Assistant, text: 'done', status: MessageStatus.Completed },
+          { id: 'm2', type: MessageType.Human, text: 'typed' }
+        ])
+
+        expect(result?.map((m) => m.isInterrupted)).toEqual([undefined, undefined])
+      })
+
+      it('should keep the marker of a reply interrupted live', () => {
+        const result = project([{ id: 'voice-bot-1', type: MessageType.Assistant, text: 'live', isInterrupted: true }])
+
+        expect(result?.[0].isInterrupted).toBe(true)
+      })
     })
 
     it('should transform message type to uppercase for userNameKey', () => {

@@ -40,6 +40,12 @@
   animation: none;
 }
 
+/* No audio is sent while the connection is resumed or the conversation cannot be saved */
+.voice-live-paused .voice-live-dot {
+  background: var(--text-color-secondary, #6b7280);
+  animation: none;
+}
+
 .voice-live-speaking .voice-live-status {
   color: var(--primary-color, #3b82f6);
 }

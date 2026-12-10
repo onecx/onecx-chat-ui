@@ -848,6 +848,23 @@ describe('ChatAssistantEffects', () => {
       })
     })
 
+    it('should reload the saved messages when a voice session was resumed, keeping later live turns', (done) => {
+      actions$ = of(ChatAssistantActions.voiceChatSessionResumed())
+
+      effects.loadAvailableMessages$.subscribe((result) => {
+        expect(result).toEqual(
+          ChatAssistantActions.messagesLoaded({
+            messages: mockMessages,
+            chatId: 'chat1',
+            preservePendingMessages: true,
+            preserveLiveVoice: true
+          })
+        )
+        expect(chatInternalService.getChatMessages).toHaveBeenCalledWith('chat1')
+        done()
+      })
+    })
+
     it('should not reload the messages before the voice service has saved the last turn', (done) => {
       actions$ = of(ChatAssistantActions.voiceChatDisabled())
 
