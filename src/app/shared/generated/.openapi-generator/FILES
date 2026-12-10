@@ -1,4 +1,5 @@
 .gitignore
+.openapi-generator-ignore
 README.md
 api.module.ts
 api/agent.service.ts
@@ -25,6 +26,7 @@ model/createChat.ts
 model/createMessage.ts
 model/message.ts
 model/messagePageResult.ts
+model/messageStatus.ts
 model/messageType.ts
 model/models.ts
 model/participant.ts

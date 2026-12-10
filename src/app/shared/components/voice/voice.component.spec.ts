@@ -1,4 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing'
+import { By } from '@angular/platform-browser'
 import { TranslateService } from '@ngx-translate/core'
 import { BehaviorSubject, firstValueFrom, ReplaySubject } from 'rxjs'
 
@@ -8,6 +9,7 @@ import { provideTranslateTestingService } from '@onecx/angular-testing'
 import { REMOTE_COMPONENT_CONFIG, RemoteComponentConfig } from '@onecx/angular-utils'
 
 import { VoiceComponent } from './voice.component'
+import { VoiceWaveformComponent } from './voice-waveform.component'
 import { VoiceService, VoiceStartError } from '../../services/voice.service'
 
 describe('VoiceComponent', () => {
@@ -415,6 +417,39 @@ describe('VoiceComponent', () => {
     expect(interrupted).toHaveBeenCalledTimes(1)
   })
 
+  describe('session recovery', () => {
+    it('should report a lost connection and a resumed session of the open chat', () => {
+      fixture.componentRef.setInput('chatId', 'chat-1')
+      fixture.componentRef.setInput('voiceChatEnabled', true)
+      fixture.detectChanges()
+      const interrupted = jest.spyOn(component.voiceConnectionInterrupted, 'emit')
+      const resumed = jest.spyOn(component.voiceSessionResumed, 'emit')
+
+      voiceService.connectionInterrupted$.next({ replyCut: true })
+      voiceService.resumed$.next()
+
+      expect(interrupted).toHaveBeenCalledWith({ replyCut: true })
+      expect(resumed).toHaveBeenCalledTimes(1)
+    })
+
+    it('should not report the recovery of a session that belongs to another chat', () => {
+      fixture.componentRef.setInput('chatId', 'chat-1')
+      fixture.componentRef.setInput('voiceChatEnabled', true)
+      fixture.detectChanges()
+      // The chat was switched; the session of chat-1 is being stopped.
+      fixture.componentRef.setInput('chatId', 'chat-2')
+      fixture.detectChanges()
+      const interrupted = jest.spyOn(component.voiceConnectionInterrupted, 'emit')
+      const resumed = jest.spyOn(component.voiceSessionResumed, 'emit')
+
+      voiceService.connectionInterrupted$.next({ replyCut: false })
+      voiceService.resumed$.next()
+
+      expect(interrupted).not.toHaveBeenCalled()
+      expect(resumed).not.toHaveBeenCalled()
+    })
+  })
+
   describe('stop', () => {
     it('should return to typed chat at once and report the session end once the voice service closed it', async () => {
       fixture.componentRef.setInput('chatId', 'chat-1')
@@ -803,6 +838,54 @@ describe('VoiceComponent', () => {
       voiceService.notice.set(undefined)
       fixture.detectChanges()
       expect(fixture.nativeElement.querySelector('output.voice-notice')).toBeNull()
+    })
+
+    it('should show the reconnecting state while a lost connection is resumed', () => {
+      fixture.componentRef.setInput('voiceChatEnabled', true)
+      voiceService.isMuted.set(true)
+      voiceService.notice.set('VOICE.NOTICE.TTS_FAILED')
+      voiceService.reconnecting.set(true)
+      fixture.detectChanges()
+
+      const banner: HTMLElement = fixture.nativeElement.querySelector('output.voice-reconnecting')
+      expect(banner.getAttribute('role')).toBe('status')
+      expect(banner.textContent?.trim()).toBe(
+        'The connection to the voice service was lost. Reconnecting to your voice chat…'
+      )
+      expect(fixture.nativeElement.querySelectorAll('output.voice-notice')).toHaveLength(1)
+      expect(fixture.nativeElement.querySelector('output.voice-live-status').textContent.trim()).toBe('Reconnecting')
+      expect(fixture.nativeElement.querySelector('.voice-live-paused')).not.toBeNull()
+      expect(fixture.debugElement.query(By.directive(VoiceWaveformComponent)).componentInstance.active).toBe(false)
+
+      voiceService.reconnecting.set(false)
+      fixture.detectChanges()
+      expect(fixture.nativeElement.querySelector('output.voice-reconnecting')).toBeNull()
+      expect(fixture.nativeElement.querySelector('output.voice-live-status').textContent.trim()).toBe('Muted')
+    })
+
+    it('should block new turns visibly while the conversation cannot be saved', () => {
+      fixture.componentRef.setInput('voiceChatEnabled', true)
+      voiceService.isMuted.set(false)
+      voiceService.turnsBlocked.set(true)
+      fixture.detectChanges()
+
+      const banner: HTMLElement = fixture.nativeElement.querySelector('output.voice-blocked')
+      expect(banner.getAttribute('role')).toBe('alert')
+      expect(banner.textContent?.trim()).toBe('The conversation is being saved. You can speak again in a moment.')
+      expect(fixture.nativeElement.querySelector('output.voice-live-status').textContent.trim()).toBe('Saving')
+      expect(fixture.debugElement.query(By.directive(VoiceWaveformComponent)).componentInstance.active).toBe(false)
+
+      voiceService.turnsBlocked.set(false)
+      fixture.detectChanges()
+      expect(fixture.nativeElement.querySelector('output.voice-blocked')).toBeNull()
+      expect(fixture.debugElement.query(By.directive(VoiceWaveformComponent)).componentInstance.active).toBe(true)
+    })
+
+    it('should show reconnecting rather than the saving state', () => {
+      voiceService.turnsBlocked.set(true)
+      voiceService.reconnecting.set(true)
+
+      expect(component.statusKey()).toBe('VOICE.RECONNECTING')
     })
 
     it('should mark the mute button and live indicator as muted', () => {

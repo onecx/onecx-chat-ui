@@ -434,6 +434,13 @@ components:
         - HUMAN
         - ASSISTANT        
         - SYSTEM
+    MessageStatus:
+      type: string
+      description: How a voice turn ended, copied from its conversation entry. Absent for messages that
+        were not created from a conversation entry, e.g. typed messages.
+      enum:
+        - COMPLETED
+        - INTERRUPTED
     ParticipantType:
       type: string
       enum:
@@ -584,6 +591,8 @@ components:
           type: string
         userId:
           type: string
+        status:
+          $ref: '#/components/schemas/MessageStatus'
     Participant:
       required:
         - type

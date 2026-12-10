@@ -28,14 +28,20 @@ function lookup(keys: Record<string, string>, code: unknown): string | undefined
 
 /**
  * Translation keys of the typed outcomes with which a running session ends (`session_closed.reason`,
- * onecx-pipecat protocol version 4) plus `connection_closed` for a lost connection.
+ * onecx-pipecat protocol version 5), `connection_closed` for a lost connection that could not be
+ * resumed, and the error codes with which the voice service refuses to resume a session.
  */
 const SESSION_END_MESSAGE_KEYS: Record<string, string> = {
   session_max_duration: 'VOICE.ENDED.MAX_DURATION',
   session_idle_timeout: 'VOICE.ENDED.IDLE_TIMEOUT',
   audio_message_too_large: 'VOICE.ENDED.AUDIO_TOO_LARGE',
   token_expired: 'VOICE.ENDED.TOKEN_EXPIRED',
-  connection_closed: 'VOICE.ENDED.CONNECTION_LOST'
+  persistence_inconsistent: 'VOICE.ENDED.PERSISTENCE_INCONSISTENT',
+  connection_closed: 'VOICE.ENDED.CONNECTION_LOST',
+  authentication_failed: 'VOICE.ENDED.RESUME_DENIED',
+  principal_mismatch: 'VOICE.ENDED.RESUME_DENIED',
+  chat_not_accessible: 'VOICE.ENDED.RESUME_DENIED',
+  voice_not_permitted: 'VOICE.ENDED.RESUME_DENIED'
 }
 
 /**
@@ -100,7 +106,7 @@ export function voiceCaptureSupported(): boolean {
   )
 }
 
-/** An event of the voice service's WebSocket protocol (onecx-pipecat, version 4). */
+/** An event of the voice service's WebSocket protocol (onecx-pipecat, version 5). */
 interface VoiceEvent {
   kind: string
   text?: string
@@ -111,7 +117,23 @@ interface VoiceEvent {
   code?: string
   message?: string
   reason?: string
+  session_id?: string
+  protocol_version?: number
+  resumed?: boolean
+  retryable?: boolean
+  capability?: string
+  server?: string
+  tool?: string
 }
+
+/** Emitted when the connection dropped and the session is being resumed. */
+export interface ConnectionInterruption {
+  /** A reply was still arriving; the voice service keeps only its delivered part. */
+  replyCut: boolean
+}
+
+/** First protocol version of the voice service that can resume a session after a lost connection. */
+const RESUME_PROTOCOL_VERSION = 5
 
 interface PendingStart {
   resolve: () => void
@@ -130,6 +152,18 @@ const SESSION_READY_TIMEOUT_MS = 20000
 // How long a stop waits for the voice service to save the last turn and close the session; the voice
 // service itself waits up to 20 s for its final saves. The typed composer is back already meanwhile.
 const STOP_TIMEOUT_MS = 20000
+// How long a lost connection is resumed. The voice service keeps a disconnected session for
+// `voice.resume_grace_secs` (60 s by default) and does not tell the client; when it is gone, a resume
+// is refused with `session_not_found`, which ends the retries earlier.
+const RESUME_WINDOW_MS = 60000
+// Waits before each resume attempt; the last one repeats.
+const RESUME_BACKOFF_MS = [0, 500, 1000, 2000, 4000, 5000]
+// A resume attempt whose connection opens but is never answered is abandoned after this long.
+const RESUME_ATTEMPT_TIMEOUT_MS = 10000
+// Close code of the voice service for a refused resume that may succeed when retried.
+const CLOSE_TRY_AGAIN_LATER = 1013
+// Close code of the voice service for a refused resume that must not be retried.
+const CLOSE_POLICY_VIOLATION = 1008
 
 function readStoredMicrophoneId(): string | undefined {
   try {
@@ -203,6 +237,13 @@ export class VoiceService implements OnDestroy {
   readonly activity = signal<VoiceActivity>('listening')
   /** Translation key of a service failure that did not end the session; cleared on the next user turn. */
   readonly notice = signal<string | undefined>(undefined)
+  /** The connection was lost and the session is being resumed; `isConnected` stays true meanwhile. */
+  readonly reconnecting = signal(false)
+  /**
+   * The voice service cannot save the conversation for now and takes no new turns until it can;
+   * no microphone audio is sent meanwhile.
+   */
+  readonly turnsBlocked = signal(false)
 
   // Microphone selection. Device labels are only exposed by the browser once microphone
   // permission has been granted, so the list is refreshed after the microphone was acquired.
@@ -216,6 +257,10 @@ export class VoiceService implements OnDestroy {
   readonly ended$ = new Subject<string>()
   /** Emits when the user interrupted a reply of which text was already shown. */
   readonly interrupted$ = new Subject<void>()
+  /** Emits when the connection was lost and a resume of the session starts. */
+  readonly connectionInterrupted$ = new Subject<ConnectionInterruption>()
+  /** Emits when a lost connection was resumed; the saved history then replaces the live messages. */
+  readonly resumed$ = new Subject<void>()
 
   private micStreamIsOwned = false
   private micRequestId = 0
@@ -235,6 +280,16 @@ export class VoiceService implements OnDestroy {
   // Agent whose page context is gathered for each turn; undefined when the agent has none.
   private contextAgentName: string | undefined
   private readonly aiContextGatherer = new AiContextGatherer(noPageContext)
+
+  // Identity of the running session, from `session_ready`; needed to resume it.
+  private sessionId: string | undefined
+  private protocolVersion: number | undefined
+  private resumeDeadline = 0
+  private resumeAttempt = 0
+  private resumeTimer: ReturnType<typeof setTimeout> | undefined
+  private resumeAttemptTimer: ReturnType<typeof setTimeout> | undefined
+  // The error with which the voice service refused the current resume attempt.
+  private resumeError: { code: string; retryable: boolean } | undefined
 
   private audioContext: AudioContext | undefined
   private captureNode: AudioWorkletNode | undefined
@@ -394,9 +449,7 @@ export class VoiceService implements OnDestroy {
         this.pendingStart = { resolve, reject, timer }
         const socket = new WebSocket(this.socketUrl())
         socket.onopen = () => this.sendStartSession(chatId, agentId, aiContext)
-        socket.onmessage = (message: MessageEvent) => this.onSocketMessage(message)
-        socket.onclose = () => this.zone.run(() => this.finish('connection_closed'))
-        this.socket = socket
+        this.attachSocket(socket)
       })
     })
   }
@@ -406,6 +459,152 @@ export class VoiceService implements OnDestroy {
     if (configured) return configured
     // Same origin as the app: http: becomes ws:, https: becomes wss:.
     return `${location.protocol.replace('http', 'ws')}//${location.host}/ws/voice`
+  }
+
+  /** Receives the events of `socket` and makes it the session's connection. */
+  private attachSocket(socket: WebSocket): void {
+    socket.onmessage = (message: MessageEvent) => this.onSocketMessage(message)
+    socket.onclose = (event?: CloseEvent) => this.zone.run(() => this.onSocketClose(socket, event))
+    this.socket = socket
+  }
+
+  /**
+   * The connection closed without the voice service ending the session (it sends `session_closed`
+   * first, which removes this handler). A running session is resumed when the voice service supports it.
+   */
+  private onSocketClose(socket: WebSocket, event?: CloseEvent): void {
+    if (socket !== this.socket) return
+    if (this.reconnecting()) {
+      this.onResumeAttemptClosed(event?.code)
+    } else if (!this.pendingStart && this.canResume()) {
+      this.beginReconnect()
+    } else {
+      this.finish('connection_closed')
+    }
+  }
+
+  private canResume(): boolean {
+    return this.ready && !!this.sessionId && (this.protocolVersion ?? 0) >= RESUME_PROTOCOL_VERSION
+  }
+
+  // -- resume -----------------------------------------------------------------
+
+  /**
+   * Starts resuming the session after a lost connection. Only the socket is replaced: the microphone,
+   * the audio graph and the session's state stay, so the session goes on where it was.
+   */
+  private beginReconnect(): void {
+    console.warn('Voice: the connection to the voice service was lost; resuming the session')
+    const replyCut = this.replyHasText
+    this.ready = false
+    this.detachSocket()
+    this.stopPlayback()
+    this.userTurnActive = false
+    this.userTurnFinals = []
+    this.replyHasText = false
+    this.notice.set(undefined)
+    this.activity.set('listening')
+    this.reconnecting.set(true)
+    this.resumeDeadline = Date.now() + RESUME_WINDOW_MS
+    this.resumeAttempt = 0
+    this.connectionInterrupted$.next({ replyCut })
+    this.scheduleResume()
+  }
+
+  private scheduleResume(): void {
+    const generation = this.generation
+    const delay = RESUME_BACKOFF_MS[Math.min(this.resumeAttempt, RESUME_BACKOFF_MS.length - 1)]
+    this.resumeAttempt++
+    this.zone.runOutsideAngular(() => {
+      this.resumeTimer = setTimeout(() => void this.attemptResume(generation), delay)
+    })
+  }
+
+  private async attemptResume(generation: number): Promise<void> {
+    this.resumeTimer = undefined
+    // The resume is authenticated again, so it needs tokens that are still valid.
+    await this.updateTokens()
+    if (generation !== this.generation || !this.reconnecting()) return
+
+    this.resumeError = undefined
+    this.zone.runOutsideAngular(() => {
+      let socket: WebSocket
+      try {
+        socket = new WebSocket(this.socketUrl())
+      } catch (error) {
+        console.warn('Voice: could not reconnect to the voice service:', error)
+        this.zone.run(() => this.onResumeAttemptClosed(undefined))
+        return
+      }
+      socket.onopen = () => this.sendResumeSession()
+      this.attachSocket(socket)
+      this.resumeAttemptTimer = setTimeout(
+        () => this.zone.run(() => this.onSocketClose(socket, undefined)),
+        RESUME_ATTEMPT_TIMEOUT_MS
+      )
+    })
+  }
+
+  private sendResumeSession(): void {
+    const { apmPrincipalToken, authorization } = this.readTokens()
+    this.principalToken = apmPrincipalToken
+    this.send({
+      type: 'resume_session',
+      session_id: this.sessionId,
+      apm_principal_token: apmPrincipalToken,
+      authorization
+    })
+  }
+
+  /** The voice service resumed the session on the new connection. */
+  private onResumed(): void {
+    clearTimeout(this.resumeAttemptTimer)
+    this.resumeAttemptTimer = undefined
+    this.ready = true
+    this.reconnecting.set(false)
+    // The voice service saved every queued turn before it resumed the session.
+    this.turnsBlocked.set(false)
+    this.resumeError = undefined
+    this.resumeAttempt = 0
+    this.activity.set('listening')
+    this.refreshAiContext()
+    this.resumed$.next()
+  }
+
+  /** A resume attempt failed; it is retried unless the voice service refused it for good or the time is up. */
+  private onResumeAttemptClosed(code: number | undefined): void {
+    clearTimeout(this.resumeAttemptTimer)
+    this.resumeAttemptTimer = undefined
+    this.detachSocket()
+    // The close code decides when there is one: 1013 (try again later) is retried, 1008 is final.
+    // Lost or never opened connections are retried unless the voice service refused the resume.
+    const refused =
+      code === CLOSE_POLICY_VIOLATION || (code !== CLOSE_TRY_AGAIN_LATER && this.resumeError?.retryable === false)
+    if (refused || Date.now() >= this.resumeDeadline) {
+      this.giveUpResume()
+    } else {
+      if (code !== CLOSE_TRY_AGAIN_LATER) console.warn('Voice: resuming the session failed, retrying')
+      this.scheduleResume()
+    }
+  }
+
+  private giveUpResume(): void {
+    const code = this.resumeError?.code
+    console.warn('Voice: the session could not be resumed:', code ?? 'no connection')
+    this.reconnecting.set(false)
+    // An expired or unknown session is shown like a lost connection.
+    this.finish(!code || code === 'session_not_found' ? 'connection_closed' : code)
+  }
+
+  /** Stops listening to the current socket and closes it. */
+  private detachSocket(): void {
+    const socket = this.socket
+    this.socket = undefined
+    if (!socket) return
+    socket.onopen = null
+    socket.onmessage = null
+    socket.onclose = null
+    socket.close(1000)
   }
 
   private sendStartSession(chatId: string, agentId: string, aiContext: string[]): void {
@@ -438,6 +637,12 @@ export class VoiceService implements OnDestroy {
   private handleEvent(event: VoiceEvent): void {
     switch (event.kind) {
       case 'session_ready':
+        if (event.resumed) {
+          if (this.reconnecting()) this.onResumed()
+          break
+        }
+        this.sessionId = event.session_id
+        this.protocolVersion = event.protocol_version
         this.ready = true
         this.activity.set('listening')
         this.settleStart()
@@ -477,7 +682,15 @@ export class VoiceService implements OnDestroy {
         this.onServerError(event)
         break
       case 'degraded_capability':
-        console.warn('Voice: running with reduced capabilities:', event.reason)
+        // e.g. an MCP server or one of its tools failed; the assistant goes on without it
+        console.warn('Voice: running with reduced capabilities:', event.reason, {
+          capability: event.capability,
+          server: event.server,
+          tool: event.tool
+        })
+        break
+      case 'capability_restored':
+        this.onCapabilityRestored(event.capability)
         break
       case 'session_closed':
         this.finish(event.reason ?? 'closed')
@@ -497,12 +710,25 @@ export class VoiceService implements OnDestroy {
 
   private onServerError(event: VoiceEvent): void {
     const message = `Voice: ${event.code}: ${event.message}`
+    if (this.reconnecting()) {
+      // The voice service refused the resume; it closes the connection next.
+      console.warn(message)
+      this.resumeError = { code: event.code ?? 'unknown', retryable: event.retryable === true }
+      return
+    }
     if (this.pendingStart) {
       // The session could not start; the socket may stay open (e.g. for a malformed request).
       this.settleStart(new VoiceStartError(event.code ?? 'unknown', message))
       return
     }
     console.warn(message)
+    if (event.code === 'persistence_failed' && event.retryable === true) {
+      // The voice service retries the save and takes no new turns until it worked.
+      this.turnsBlocked.set(true)
+      return
+    }
+    // The utterance was dropped, so its live caption goes too; the user can say it again.
+    if (event.code === 'stt_failed') this.dropUserUtterance()
     const notice = lookup(NOTICE_MESSAGE_KEYS, event.code)
     if (!notice) return
     this.notice.set(notice)
@@ -510,6 +736,21 @@ export class VoiceService implements OnDestroy {
     if ((event.code === 'stt_failed' || event.code === 'llm_failed') && this.activity() === 'processing') {
       this.activity.set('listening')
     }
+  }
+
+  private onCapabilityRestored(capability: string | undefined): void {
+    if (capability === 'persistence') {
+      this.turnsBlocked.set(false)
+    } else if (capability === 'stt' && this.notice() === NOTICE_MESSAGE_KEYS['stt_failed']) {
+      this.notice.set(undefined)
+    }
+  }
+
+  private dropUserUtterance(): void {
+    // Outside a user turn there is no caption; an empty caption would close a reply that is still arriving.
+    if (!this.userTurnActive) return
+    this.userTurnFinals = []
+    this.userTranscript$.next({ text: '', isFinal: false })
   }
 
   /** The voice service ended the session, or the connection was lost. */
@@ -562,6 +803,13 @@ export class VoiceService implements OnDestroy {
     this.settleStart(new VoiceStartError(START_CANCELLED, 'Voice: start cancelled'))
     clearInterval(this.refreshTimer)
     this.refreshTimer = undefined
+    clearTimeout(this.resumeTimer)
+    this.resumeTimer = undefined
+    clearTimeout(this.resumeAttemptTimer)
+    this.resumeAttemptTimer = undefined
+    this.resumeError = undefined
+    this.sessionId = undefined
+    this.protocolVersion = undefined
     const closed = this.closeSocket(awaitClose)
     this.stopPlayback()
     if (this.captureNode) {
@@ -586,6 +834,8 @@ export class VoiceService implements OnDestroy {
     this.isMuted.set(false)
     this.activity.set('listening')
     this.notice.set(undefined)
+    this.reconnecting.set(false)
+    this.turnsBlocked.set(false)
     return closed
   }
 
@@ -724,8 +974,8 @@ export class VoiceService implements OnDestroy {
   }
 
   private sendAudio(chunk: ArrayBuffer): void {
-    // The voice service rejects audio before the session is ready.
-    if (this.ready) this.send({ type: 'audio', audio: encodeBase64(chunk) })
+    // The voice service rejects audio before the session is ready and drops it while it takes no turns.
+    if (this.ready && !this.turnsBlocked()) this.send({ type: 'audio', audio: encodeBase64(chunk) })
   }
 
   private play(event: VoiceEvent): void {

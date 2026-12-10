@@ -23,7 +23,7 @@ class FakeWebSocket {
   readonly sent: Record<string, unknown>[] = []
   onopen: (() => void) | null = null
   onmessage: ((message: { data: unknown }) => void) | null = null
-  onclose: (() => void) | null = null
+  onclose: ((event?: { code: number }) => void) | null = null
   readonly close = jest.fn(() => {
     this.readyState = FakeWebSocket.CLOSED
   })
@@ -49,9 +49,10 @@ class FakeWebSocket {
     this.onmessage?.({ data: JSON.stringify(event) })
   }
 
-  serverClose(): void {
+  /** The connection closes without a client close, e.g. lost (1006) or after a refused resume (1008, 1013). */
+  serverClose(code?: number): void {
     this.readyState = FakeWebSocket.CLOSED
-    this.onclose?.()
+    this.onclose?.(code === undefined ? undefined : { code })
   }
 }
 
@@ -142,6 +143,9 @@ function collect<T>(source: Observable<T>): T[] {
 }
 
 const READY = { kind: 'session_ready', session_id: 's-1', agent_id: 'agent-1', schema_version: 1, protocol_version: 2 }
+// A voice service that can resume a session after a lost connection.
+const READY_V5 = { ...READY, protocol_version: 5 }
+const RESUMED = { ...READY_V5, resumed: true }
 
 describe('VoiceService', () => {
   const originalWebSocket = globalThis.WebSocket
@@ -167,15 +171,17 @@ describe('VoiceService', () => {
   }
 
   /** Runs the whole start handshake and returns the connected socket. */
-  const startSession = async (): Promise<FakeWebSocket> => {
+  const startSession = async (ready: object = READY): Promise<FakeWebSocket> => {
     const started = begin()
     await settle()
     const socket = lastSocket()
     socket.open()
-    socket.receive(READY)
+    socket.receive(ready)
     await started
     return socket
   }
+  const sendChunk = (): void => lastNode().port.onmessage?.({ data: new Uint8Array([1, 2]).buffer })
+  const audioSent = (socket: FakeWebSocket): number => socket.types().filter((type) => type === 'audio').length
 
   beforeEach(() => {
     jest.useFakeTimers()
@@ -591,7 +597,11 @@ describe('VoiceService', () => {
       socket.onmessage?.({ data: new ArrayBuffer(2) })
 
       expect(warn).toHaveBeenCalledWith('Voice: principal_mismatch: Different user')
-      expect(warn).toHaveBeenCalledWith('Voice: running with reduced capabilities:', 'stt_fallback')
+      expect(warn).toHaveBeenCalledWith('Voice: running with reduced capabilities:', 'stt_fallback', {
+        capability: undefined,
+        server: undefined,
+        tool: undefined
+      })
       expect(user).toEqual([])
       expect(bot).toEqual([])
       expect(service.isConnected()).toBe(true)
@@ -829,6 +839,95 @@ describe('VoiceService', () => {
       expect(service.notice()).toBeUndefined()
     })
 
+    it('should block new turns while the conversation cannot be saved, until it is saved again', async () => {
+      const socket = await startSession(READY_V5)
+      jest.spyOn(console, 'warn').mockImplementation(() => undefined)
+
+      socket.receive({ kind: 'error', code: 'persistence_failed', message: 'unreachable', retryable: true })
+
+      expect(service.turnsBlocked()).toBe(true)
+      expect(service.notice()).toBeUndefined()
+      expect(service.isConnected()).toBe(true)
+      sendChunk()
+      expect(audioSent(socket)).toBe(0)
+      // Only the voice service lifts the block, not a new user turn.
+      socket.receive({ kind: 'user_started_speaking' })
+      expect(service.turnsBlocked()).toBe(true)
+      expect(service.isMuted()).toBe(false)
+
+      socket.receive({ kind: 'capability_restored', capability: 'persistence' })
+
+      expect(service.turnsBlocked()).toBe(false)
+      sendChunk()
+      expect(audioSent(socket)).toBe(1)
+    })
+
+    it('should end the session when the conversation could not be saved consistently', async () => {
+      const socket = await startSession(READY_V5)
+      jest.spyOn(console, 'warn').mockImplementation(() => undefined)
+      const ended = collect(service.ended$)
+
+      socket.receive({ kind: 'error', code: 'persistence_failed', message: 'rejected', retryable: false })
+      expect(service.turnsBlocked()).toBe(false)
+      expect(service.notice()).toBe('VOICE.NOTICE.NOT_SAVED')
+      socket.receive({ kind: 'session_closed', reason: 'persistence_inconsistent' })
+
+      expect(ended).toEqual(['persistence_inconsistent'])
+      expect(service.isConnected()).toBe(false)
+      expect(service.turnsBlocked()).toBe(false)
+    })
+
+    it('should drop the caption of an utterance that could not be recognized and offer to say it again', async () => {
+      const socket = await startSession(READY_V5)
+      jest.spyOn(console, 'warn').mockImplementation(() => undefined)
+      socket.receive({ kind: 'user_started_speaking' })
+      socket.receive({ kind: 'transcript', text: 'Hello', state: 'FINAL' })
+      socket.receive({ kind: 'transcript', text: 'wor', state: 'PARTIAL' })
+      const user = collect(service.userTranscript$)
+
+      socket.receive({ kind: 'error', code: 'stt_failed', message: 'failed', retryable: true })
+
+      expect(user).toEqual([{ text: '', isFinal: false }])
+      expect(service.notice()).toBe('VOICE.NOTICE.STT_FAILED')
+      expect(service.isConnected()).toBe(true)
+      // The dropped words are not part of the next turn.
+      socket.receive({ kind: 'user_stopped_speaking' })
+      expect(user[user.length - 1]).toEqual({ text: '', isFinal: false })
+    })
+
+    it('should not touch the captions when speech recognition fails outside a user turn', async () => {
+      const socket = await startSession(READY_V5)
+      jest.spyOn(console, 'warn').mockImplementation(() => undefined)
+      socket.receive({ kind: 'assistant_text', text: 'Hello there' })
+      const user = collect(service.userTranscript$)
+
+      socket.receive({ kind: 'error', code: 'stt_failed', message: 'failed', retryable: true })
+
+      expect(user).toEqual([])
+      expect(service.notice()).toBe('VOICE.NOTICE.STT_FAILED')
+    })
+
+    it('should clear the speech recognition notice when speech recognition works again', async () => {
+      const socket = await startSession(READY_V5)
+      jest.spyOn(console, 'warn').mockImplementation(() => undefined)
+      socket.receive({ kind: 'error', code: 'stt_failed', message: 'failed', retryable: true })
+
+      socket.receive({ kind: 'capability_restored', capability: 'stt' })
+
+      expect(service.notice()).toBeUndefined()
+    })
+
+    it('should keep other notices when speech recognition works again', async () => {
+      const socket = await startSession(READY_V5)
+      jest.spyOn(console, 'warn').mockImplementation(() => undefined)
+      socket.receive({ kind: 'error', code: 'llm_failed', message: 'failed', retryable: true })
+
+      socket.receive({ kind: 'capability_restored', capability: 'stt' })
+      socket.receive({ kind: 'capability_restored', capability: 'something_else' })
+
+      expect(service.notice()).toBe('VOICE.NOTICE.LLM_FAILED')
+    })
+
     it('should not show a notice for protocol errors', async () => {
       const socket = await startSession()
       jest.spyOn(console, 'warn').mockImplementation(() => undefined)
@@ -947,6 +1046,312 @@ describe('VoiceService', () => {
       await settle()
 
       expect(socket.types()).toEqual(['start_session'])
+    })
+  })
+
+  describe('session recovery', () => {
+    /** Loses the connection of a running session and returns the next resume attempt's socket. */
+    const loseConnection = async (socket: FakeWebSocket): Promise<FakeWebSocket> => {
+      socket.serverClose(1006)
+      await settle()
+      return lastSocket()
+    }
+
+    beforeEach(() => {
+      jest.spyOn(console, 'warn').mockImplementation(() => undefined)
+    })
+
+    it('should show reconnecting and resume the same session with fresh tokens', async () => {
+      const socket = await startSession(READY_V5)
+      const interrupted = collect(service.connectionInterrupted$)
+      const resumed = collect(service.resumed$)
+      const ended = collect(service.ended$)
+      tokens.principal = 'principal-2'
+      const tokenUpdates = authProxy.updateTokenIfNeeded.mock.calls.length
+
+      socket.serverClose(1006)
+
+      expect(service.reconnecting()).toBe(true)
+      expect(service.isConnected()).toBe(true)
+      expect(interrupted).toEqual([{ replyCut: false }])
+
+      await settle()
+      const next = lastSocket()
+      expect(next).not.toBe(socket)
+      expect(authProxy.updateTokenIfNeeded.mock.calls.length).toBeGreaterThan(tokenUpdates)
+      next.open()
+      expect(next.sent).toEqual([
+        {
+          type: 'resume_session',
+          session_id: 's-1',
+          apm_principal_token: 'principal-2',
+          authorization: 'Bearer access'
+        }
+      ])
+      // No audio until the voice service resumed the session.
+      sendChunk()
+      expect(audioSent(next)).toBe(0)
+
+      next.receive(RESUMED)
+
+      expect(service.reconnecting()).toBe(false)
+      expect(service.isConnected()).toBe(true)
+      expect(resumed).toHaveLength(1)
+      expect(ended).toEqual([])
+      // The microphone and audio graph of the session are kept.
+      expect(FakeAudioContext.instances).toHaveLength(1)
+      expect(mic.stop).not.toHaveBeenCalled()
+      sendChunk()
+      expect(audioSent(next)).toBe(1)
+    })
+
+    it('should report a reply that was cut off by the lost connection and stop its audio', async () => {
+      const socket = await startSession(READY_V5)
+      const interrupted = collect(service.connectionInterrupted$)
+      socket.receive({ kind: 'assistant_text', text: 'Hello there' })
+      socket.receive({ kind: 'bot_started_speaking' })
+      socket.receive({
+        kind: 'assistant_audio',
+        audio: encodeBase64(new Int16Array([1, 2]).buffer),
+        sample_rate: 16000
+      })
+
+      socket.serverClose(1006)
+
+      expect(interrupted).toEqual([{ replyCut: true }])
+      expect(lastContext().bufferSources[0].stop).toHaveBeenCalled()
+      expect(service.activity()).toBe('listening')
+    })
+
+    it('should not report a finished reply as cut off', async () => {
+      const socket = await startSession(READY_V5)
+      const interrupted = collect(service.connectionInterrupted$)
+      socket.receive({ kind: 'assistant_text', text: 'Hello there' })
+      socket.receive({ kind: 'turn_complete' })
+
+      socket.serverClose(1006)
+
+      expect(interrupted).toEqual([{ replyCut: false }])
+    })
+
+    it('should retry with back-off while the voice service cannot resume the session yet', async () => {
+      const socket = await startSession(READY_V5)
+      const attempt = await loseConnection(socket)
+      attempt.open()
+
+      attempt.receive({ kind: 'error', code: 'persistence_failed', message: 'not yet', retryable: true })
+      attempt.serverClose(1013)
+
+      expect(service.reconnecting()).toBe(true)
+      expect(service.notice()).toBeUndefined()
+      expect(service.turnsBlocked()).toBe(false)
+      expect(FakeWebSocket.instances).toHaveLength(2)
+      await jest.advanceTimersByTimeAsync(499)
+      expect(FakeWebSocket.instances).toHaveLength(2)
+      await jest.advanceTimersByTimeAsync(1)
+      expect(FakeWebSocket.instances).toHaveLength(3)
+
+      lastSocket().open()
+      lastSocket().receive(RESUMED)
+      expect(service.reconnecting()).toBe(false)
+    })
+
+    it('should retry when the connection closes with 1013, whatever the error said', async () => {
+      const socket = await startSession(READY_V5)
+      const ended = collect(service.ended$)
+      const attempt = await loseConnection(socket)
+      attempt.open()
+
+      attempt.receive({ kind: 'error', code: 'persistence_failed', message: 'not yet' })
+      attempt.serverClose(1013)
+      await jest.advanceTimersByTimeAsync(500)
+
+      expect(ended).toEqual([])
+      expect(FakeWebSocket.instances).toHaveLength(3)
+    })
+
+    it('should end the session when the connection closes after a refusal without a close code', async () => {
+      const socket = await startSession(READY_V5)
+      const ended = collect(service.ended$)
+      const attempt = await loseConnection(socket)
+      attempt.open()
+
+      attempt.receive({ kind: 'error', code: 'authentication_failed', message: 'refused', retryable: false })
+      attempt.serverClose(1006)
+
+      expect(ended).toEqual(['authentication_failed'])
+    })
+
+    it('should retry when a connection cannot even be created', async () => {
+      const socket = await startSession(READY_V5)
+      const created = FakeWebSocket.instances.length
+      Object.assign(globalThis, {
+        WebSocket: class {
+          constructor() {
+            throw new Error('blocked')
+          }
+        }
+      })
+
+      socket.serverClose(1006)
+      await settle()
+
+      expect(service.reconnecting()).toBe(true)
+      Object.assign(globalThis, { WebSocket: FakeWebSocket })
+      await jest.advanceTimersByTimeAsync(500)
+      expect(FakeWebSocket.instances).toHaveLength(created + 1)
+      lastSocket().open()
+      lastSocket().receive(RESUMED)
+      expect(service.reconnecting()).toBe(false)
+    })
+
+    it.each([
+      ['session_not_found', 'connection_closed'],
+      ['principal_mismatch', 'principal_mismatch'],
+      ['voice_not_permitted', 'voice_not_permitted'],
+      ['chat_not_accessible', 'chat_not_accessible']
+    ])('should end the session when the voice service refuses the resume with "%s"', async (code, reason) => {
+      const socket = await startSession(READY_V5)
+      const ended = collect(service.ended$)
+      const attempt = await loseConnection(socket)
+      attempt.open()
+
+      attempt.receive({ kind: 'error', code, message: 'refused', retryable: false })
+      attempt.serverClose(1008)
+
+      expect(ended).toEqual([reason])
+      expect(service.reconnecting()).toBe(false)
+      expect(service.isConnected()).toBe(false)
+      expect(mic.stop).toHaveBeenCalled()
+      await jest.advanceTimersByTimeAsync(10000)
+      expect(FakeWebSocket.instances).toHaveLength(2)
+    })
+
+    it('should end the session on close code 1008 even without an error', async () => {
+      const socket = await startSession(READY_V5)
+      const ended = collect(service.ended$)
+      const attempt = await loseConnection(socket)
+
+      attempt.serverClose(1008)
+
+      expect(ended).toEqual(['connection_closed'])
+    })
+
+    it('should give up when the session could not be resumed in time', async () => {
+      await startSession(READY_V5)
+      const ended = collect(service.ended$)
+      lastSocket().serverClose(1006)
+
+      // The voice service stays unreachable: each attempt closes again right away.
+      for (let i = 0; i < 40 && ended.length === 0; i++) {
+        await jest.advanceTimersByTimeAsync(5000)
+        lastSocket().serverClose(1006)
+      }
+
+      expect(ended).toEqual(['connection_closed'])
+      expect(service.isConnected()).toBe(false)
+      const attempts = FakeWebSocket.instances.length
+      await jest.advanceTimersByTimeAsync(60000)
+      expect(FakeWebSocket.instances).toHaveLength(attempts)
+    })
+
+    it('should abandon a resume attempt that is not answered', async () => {
+      const socket = await startSession(READY_V5)
+      const attempt = await loseConnection(socket)
+      attempt.open()
+
+      await jest.advanceTimersByTimeAsync(10000)
+
+      expect(attempt.close).toHaveBeenCalledWith(1000)
+      expect(service.reconnecting()).toBe(true)
+      await jest.advanceTimersByTimeAsync(500)
+      expect(lastSocket()).not.toBe(attempt)
+    })
+
+    it('should stop resuming when the voice chat is stopped', async () => {
+      const socket = await startSession(READY_V5)
+      const ended = collect(service.ended$)
+      const attempt = await loseConnection(socket)
+
+      await service.stop()
+
+      expect(attempt.close).toHaveBeenCalledWith(1000)
+      expect(attempt.types()).not.toContain('stop')
+      expect(service.reconnecting()).toBe(false)
+      expect(service.isConnected()).toBe(false)
+      await jest.advanceTimersByTimeAsync(60000)
+      expect(FakeWebSocket.instances).toHaveLength(2)
+      expect(ended).toEqual([])
+    })
+
+    it('should not start a resume attempt after a cleanup during the back-off', async () => {
+      const socket = await startSession(READY_V5)
+      const attempt = await loseConnection(socket)
+      attempt.serverClose(1006)
+
+      service.cleanup()
+      await jest.advanceTimersByTimeAsync(60000)
+
+      expect(FakeWebSocket.instances).toHaveLength(2)
+      expect(service.reconnecting()).toBe(false)
+    })
+
+    it('should resume again when a resumed connection is lost', async () => {
+      const socket = await startSession(READY_V5)
+      const first = await loseConnection(socket)
+      first.open()
+      first.receive(RESUMED)
+
+      const second = await loseConnection(first)
+      second.open()
+
+      expect(second.sent[0]).toEqual(expect.objectContaining({ type: 'resume_session', session_id: 's-1' }))
+      second.receive(RESUMED)
+      expect(service.reconnecting()).toBe(false)
+    })
+
+    it('should lift a persistence block once the session is resumed', async () => {
+      const socket = await startSession(READY_V5)
+      socket.receive({ kind: 'error', code: 'persistence_failed', message: 'unreachable', retryable: true })
+      const attempt = await loseConnection(socket)
+      expect(service.turnsBlocked()).toBe(true)
+      attempt.open()
+
+      attempt.receive(RESUMED)
+
+      expect(service.turnsBlocked()).toBe(false)
+    })
+
+    it('should ignore a resumed session_ready that was not asked for', async () => {
+      const socket = await startSession(READY_V5)
+      const resumed = collect(service.resumed$)
+
+      socket.receive(RESUMED)
+
+      expect(resumed).toEqual([])
+    })
+
+    it('should end the session on a lost connection when the voice service cannot resume sessions', async () => {
+      const socket = await startSession(READY)
+      const ended = collect(service.ended$)
+      const interrupted = collect(service.connectionInterrupted$)
+
+      socket.serverClose(1006)
+
+      expect(ended).toEqual(['connection_closed'])
+      expect(interrupted).toEqual([])
+      expect(service.reconnecting()).toBe(false)
+    })
+
+    it('should still fail the start when the connection is lost before the session is ready', async () => {
+      const started = begin()
+      await settle()
+      lastSocket().open()
+
+      lastSocket().serverClose(1006)
+
+      await expect(started).rejects.toMatchObject({ code: 'connection_closed' })
+      expect(service.reconnecting()).toBe(false)
     })
   })
 
@@ -1353,7 +1758,12 @@ describe('sessionEndMessageKey', () => {
     ['session_idle_timeout', 'VOICE.ENDED.IDLE_TIMEOUT'],
     ['audio_message_too_large', 'VOICE.ENDED.AUDIO_TOO_LARGE'],
     ['token_expired', 'VOICE.ENDED.TOKEN_EXPIRED'],
-    ['connection_closed', 'VOICE.ENDED.CONNECTION_LOST']
+    ['persistence_inconsistent', 'VOICE.ENDED.PERSISTENCE_INCONSISTENT'],
+    ['connection_closed', 'VOICE.ENDED.CONNECTION_LOST'],
+    ['authentication_failed', 'VOICE.ENDED.RESUME_DENIED'],
+    ['principal_mismatch', 'VOICE.ENDED.RESUME_DENIED'],
+    ['chat_not_accessible', 'VOICE.ENDED.RESUME_DENIED'],
+    ['voice_not_permitted', 'VOICE.ENDED.RESUME_DENIED']
   ])('should map "%s" to its own message', (reason, key) => {
     expect(sessionEndMessageKey(reason)).toBe(key)
   })

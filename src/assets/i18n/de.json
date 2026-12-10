@@ -218,7 +218,9 @@
       "AUDIO_TOO_LARGE": "Der Sprachchat wurde beendet, da eine Audionachricht zu groß war. Sie können einen neuen starten.",
       "TOKEN_EXPIRED": "Der Sprachchat wurde beendet, da Ihre Anmeldung abgelaufen ist. Schreiben Sie weiter oder starten Sie einen neuen Sprachchat.",
       "CONNECTION_LOST": "Der Sprachchat wurde beendet, da die Verbindung zum Sprachdienst unterbrochen wurde. Schreiben Sie weiter oder starten Sie einen neuen Sprachchat.",
-      "FAILED": "Der Sprachchat wurde wegen eines Fehlers beendet. Schreiben Sie weiter oder starten Sie einen neuen Sprachchat."
+      "FAILED": "Der Sprachchat wurde wegen eines Fehlers beendet. Schreiben Sie weiter oder starten Sie einen neuen Sprachchat.",
+      "PERSISTENCE_INCONSISTENT": "Der Sprachchat wurde beendet, da das Gespräch nicht gespeichert werden konnte. Schreiben Sie weiter oder starten Sie einen neuen Sprachchat.",
+      "RESUME_DENIED": "Der Sprachchat wurde beendet, da die Verbindung mit Ihrem Zugriff nicht wiederhergestellt werden konnte. Schreiben Sie weiter oder starten Sie einen neuen Sprachchat."
     },
     "PROCESSING": "Denkt nach",
     "SPEAKING": "Spricht",
@@ -238,6 +240,10 @@
       "LLM_FAILED": "Der Assistent konnte nicht antworten. Bitte versuchen Sie es erneut.",
       "TTS_FAILED": "Die Antwort konnte nicht gesprochen werden und wird als Text angezeigt.",
       "NOT_SAVED": "Die letzte Runde konnte nicht im Chatverlauf gespeichert werden."
-    }
+    },
+    "RECONNECTING": "Verbindet erneut",
+    "RECONNECTING_NOTICE": "Die Verbindung zum Sprachdienst wurde unterbrochen. Ihr Sprachchat wird wieder verbunden…",
+    "TURNS_BLOCKED_STATUS": "Speichert",
+    "TURNS_BLOCKED": "Das Gespräch wird gespeichert. Sie können gleich wieder sprechen."
   }
 }
