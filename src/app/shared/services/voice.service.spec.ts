@@ -1331,6 +1331,60 @@ describe('VoiceService', () => {
       expect(resumed).toEqual([])
     })
 
+    it('should ignore a late close of a connection that was already replaced', async () => {
+      const socket = await startSession(READY_V5)
+      const ended = collect(service.ended$)
+      const lateClose = socket.onclose
+      const attempt = await loseConnection(socket)
+
+      lateClose?.({ code: 1006 })
+
+      expect(ended).toEqual([])
+      expect(service.reconnecting()).toBe(true)
+      expect(lastSocket()).toBe(attempt)
+    })
+
+    it('should not open a connection when the voice chat ends while the tokens are refreshed', async () => {
+      const socket = await startSession(READY_V5)
+      let refreshed: (value: boolean) => void = () => undefined
+      authProxy.updateTokenIfNeeded.mockReturnValue(new Promise<boolean>((resolve) => (refreshed = resolve)))
+      socket.serverClose(1006)
+      await settle()
+      const created = FakeWebSocket.instances.length
+
+      service.cleanup()
+      refreshed(true)
+      await settle()
+
+      expect(FakeWebSocket.instances).toHaveLength(created)
+      expect(service.reconnecting()).toBe(false)
+    })
+
+    it('should end the session when the resume is refused without an error code', async () => {
+      const socket = await startSession(READY_V5)
+      const ended = collect(service.ended$)
+      const attempt = await loseConnection(socket)
+      attempt.open()
+
+      attempt.receive({ kind: 'error', message: 'refused', retryable: false })
+      attempt.serverClose(1006)
+
+      expect(ended).toEqual(['unknown'])
+      expect(sessionEndMessageKey('unknown')).toBe('VOICE.ENDED.FAILED')
+    })
+
+    it('should end the session on a lost connection when the voice service names no protocol version', async () => {
+      const readyWithoutVersion: Record<string, unknown> = { ...READY }
+      delete readyWithoutVersion['protocol_version']
+      const socket = await startSession(readyWithoutVersion)
+      const ended = collect(service.ended$)
+
+      socket.serverClose(1006)
+
+      expect(ended).toEqual(['connection_closed'])
+      expect(service.reconnecting()).toBe(false)
+    })
+
     it('should end the session on a lost connection when the voice service cannot resume sessions', async () => {
       const socket = await startSession(READY)
       const ended = collect(service.ended$)

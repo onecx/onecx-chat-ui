@@ -503,6 +503,15 @@ describe('ChatAssistant Reducer', () => {
       ])
     })
 
+    it('should handle the recovery of a session before any messages were loaded', () => {
+      const state = { ...initialState, currentMessages: undefined }
+
+      expect(
+        chatAssistantReducer(state, ChatAssistantActions.voiceChatReconnecting({ replyCut: true })).currentMessages
+      ).toEqual([])
+      expect(chatAssistantReducer(state, ChatAssistantActions.voiceChatSessionResumed()).currentMessages).toEqual([])
+    })
+
     it('should replay the saved history without duplicates and keep turns spoken since the resume', () => {
       let state: ChatAssistantState = {
         ...initialState,

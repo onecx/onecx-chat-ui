@@ -432,6 +432,16 @@ describe('VoiceComponent', () => {
       expect(resumed).toHaveBeenCalledTimes(1)
     })
 
+    it('should report the recovery before the chat of the session was recorded', () => {
+      fixture.componentRef.setInput('chatId', 'chat-1')
+      fixture.detectChanges()
+      const resumed = jest.spyOn(component.voiceSessionResumed, 'emit')
+
+      voiceService.resumed$.next()
+
+      expect(resumed).toHaveBeenCalledTimes(1)
+    })
+
     it('should not report the recovery of a session that belongs to another chat', () => {
       fixture.componentRef.setInput('chatId', 'chat-1')
       fixture.componentRef.setInput('voiceChatEnabled', true)
@@ -847,8 +857,9 @@ describe('VoiceComponent', () => {
       voiceService.reconnecting.set(true)
       fixture.detectChanges()
 
+      // An <output> is announced politely (implicit role "status").
       const banner: HTMLElement = fixture.nativeElement.querySelector('output.voice-reconnecting')
-      expect(banner.getAttribute('role')).toBe('status')
+      expect(banner.tagName).toBe('OUTPUT')
       expect(banner.textContent?.trim()).toBe(
         'The connection to the voice service was lost. Reconnecting to your voice chat…'
       )
