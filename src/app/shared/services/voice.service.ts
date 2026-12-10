@@ -539,7 +539,7 @@ export class VoiceService implements OnDestroy {
       socket.onopen = () => this.sendResumeSession()
       this.attachSocket(socket)
       this.resumeAttemptTimer = setTimeout(
-        () => this.zone.run(() => this.onSocketClose(socket, undefined)),
+        () => this.zone.run(() => this.onSocketClose(socket)),
         RESUME_ATTEMPT_TIMEOUT_MS
       )
     })

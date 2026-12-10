@@ -7,7 +7,7 @@
   }
   @if (voiceChatEnabled) {
     @if (reconnecting()) {
-      <output class="voice-message voice-notice voice-reconnecting" role="status">
+      <output class="voice-message voice-notice voice-reconnecting">
         <span class="pi pi-spin pi-spinner" aria-hidden="true"></span>
         {{ 'VOICE.RECONNECTING_NOTICE' | translate }}
       </output>
