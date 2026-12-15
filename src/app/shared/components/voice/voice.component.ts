@@ -20,7 +20,12 @@ import { MenuModule } from 'primeng/menu'
 import { TooltipModule } from 'primeng/tooltip'
 
 import { VoiceWaveformComponent } from './voice-waveform.component'
-import { sessionEndMessageKey, startErrorMessageKey, VoiceService } from '../../services/voice.service'
+import {
+  ConnectionInterruption,
+  sessionEndMessageKey,
+  startErrorMessageKey,
+  VoiceService
+} from '../../services/voice.service'
 import { UserService } from '@onecx/angular-integration-interface'
 import { DEFAULT_AGENT_ID } from 'src/app/chat/pages/chat-assistant/chat-assistant.state'
 import { REMOTE_COMPONENT_CONFIG } from '@onecx/angular-utils'
@@ -69,6 +74,10 @@ export class VoiceComponent implements OnChanges, OnDestroy {
   @Output() botTranscript = new EventEmitter<{ text: string; spoken: boolean }>()
   /** The user interrupted the assistant reply that is being shown. */
   @Output() assistantInterrupted = new EventEmitter<void>()
+  /** The connection was lost and the voice session is being resumed; live partial messages are dropped. */
+  @Output() voiceConnectionInterrupted = new EventEmitter<ConnectionInterruption>()
+  /** A lost connection was resumed within the same voice session, so the saved history is reloaded. */
+  @Output() voiceSessionResumed = new EventEmitter<void>()
 
   // Bridge signals from service for the template
   readonly isConnecting = this.voiceService.isConnecting
@@ -76,11 +85,15 @@ export class VoiceComponent implements OnChanges, OnDestroy {
   readonly isMuted = this.voiceService.isMuted
   readonly micStream = this.voiceService.micStream
   readonly notice = this.voiceService.notice
+  readonly reconnecting = this.voiceService.reconnecting
+  readonly turnsBlocked = this.voiceService.turnsBlocked
 
   readonly hasPermission = computed(() => this.permissions().includes('VOICE#USE'))
 
-  /** Translation key of the live status: muted, or listening, processing or speaking. */
+  /** Translation key of the live status: reconnecting, saving, muted, or listening, processing or speaking. */
   readonly statusKey = computed(() => {
+    if (this.reconnecting()) return 'VOICE.RECONNECTING'
+    if (this.turnsBlocked()) return 'VOICE.TURNS_BLOCKED_STATUS'
     if (this.isMuted()) return 'VOICE.MUTED'
     switch (this.voiceService.activity()) {
       case 'processing':
@@ -148,6 +161,13 @@ export class VoiceComponent implements OnChanges, OnDestroy {
       .pipe(takeUntilDestroyed())
       .subscribe((t) => this.botTranscript.emit({ text: t.text, spoken: t.spoken ?? false }))
     this.voiceService.interrupted$.pipe(takeUntilDestroyed()).subscribe(() => this.assistantInterrupted.emit())
+    // Recovery of a lost connection; only the chat the session belongs to shows its messages.
+    this.voiceService.connectionInterrupted$.pipe(takeUntilDestroyed()).subscribe((interruption) => {
+      if (this.isSessionChatOpen()) this.voiceConnectionInterrupted.emit(interruption)
+    })
+    this.voiceService.resumed$.pipe(takeUntilDestroyed()).subscribe(() => {
+      if (this.isSessionChatOpen()) this.voiceSessionResumed.emit()
+    })
     // The voice service ended the session, e.g. because a session limit was reached or the connection was lost
     this.voiceService.ended$.pipe(takeUntilDestroyed()).subscribe((reason) => {
       this.errorMessageKey.set(sessionEndMessageKey(reason))
@@ -230,6 +250,10 @@ export class VoiceComponent implements OnChanges, OnDestroy {
 
   toggleMute(): void {
     this.voiceService.toggleMute()
+  }
+
+  private isSessionChatOpen(): boolean {
+    return (this.activeChatId ?? this.chatId) === this.chatId
   }
 
   private stop(): void {

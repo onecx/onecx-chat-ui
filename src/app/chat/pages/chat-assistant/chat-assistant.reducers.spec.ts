@@ -1,4 +1,4 @@
-import { Chat, ChatType, ConfigurationFilterKeyEnum, MessageType } from 'src/app/shared/generated'
+import { Chat, ChatType, ConfigurationFilterKeyEnum, MessageStatus, MessageType } from 'src/app/shared/generated'
 import { ChatAssistantActions } from './chat-assistant.actions'
 import { chatAssistantReducer, initialState } from './chat-assistant.reducers'
 import { CHAT_AGENTS, ChatAssistantState, DEFAULT_AGENT_ID } from './chat-assistant.state'
@@ -447,6 +447,157 @@ describe('ChatAssistant Reducer', () => {
           ChatAssistantActions.voiceAssistantInterrupted()
         ).currentMessages
       ).toBeUndefined()
+    })
+  })
+
+  describe('voice session recovery', () => {
+    const message = (id: string, type: MessageType, text = id) => ({
+      id,
+      type,
+      text,
+      creationDate: '2026-12-10T10:00:00Z'
+    })
+    const ids = (state: ChatAssistantState) => state.currentMessages?.map((m) => m.id)
+
+    it('should drop the partial caption when the connection is lost', () => {
+      const state = {
+        ...initialState,
+        currentMessages: [
+          message('voice-user-1', MessageType.Human),
+          message('voice-bot-streaming', MessageType.Assistant),
+          message('voice-user-streaming', MessageType.Human)
+        ]
+      }
+
+      const result = chatAssistantReducer(state, ChatAssistantActions.voiceChatReconnecting({ replyCut: false }))
+
+      // The reply was complete, so it stays until the saved history replaces it.
+      expect(ids(result)).toEqual(['voice-user-1', 'voice-bot-streaming'])
+    })
+
+    it('should drop the unfinished reply when the connection is lost while it arrives', () => {
+      const state = {
+        ...initialState,
+        currentMessages: [
+          message('voice-user-1', MessageType.Human),
+          message('voice-bot-streaming', MessageType.Assistant)
+        ]
+      }
+
+      const result = chatAssistantReducer(state, ChatAssistantActions.voiceChatReconnecting({ replyCut: true }))
+
+      expect(ids(result)).toEqual(['voice-user-1'])
+    })
+
+    it('should mark the live voice messages for replacement when the session is resumed', () => {
+      const state = {
+        ...initialState,
+        currentMessages: [message('msg-1', MessageType.Human), message('voice-user-1', MessageType.Human)]
+      }
+
+      const result = chatAssistantReducer(state, ChatAssistantActions.voiceChatSessionResumed())
+
+      expect(result.currentMessages).toEqual([
+        message('msg-1', MessageType.Human),
+        { ...message('voice-user-1', MessageType.Human), replaceOnReload: true }
+      ])
+    })
+
+    it('should handle the recovery of a session before any messages were loaded', () => {
+      const state = { ...initialState, currentMessages: undefined }
+
+      expect(
+        chatAssistantReducer(state, ChatAssistantActions.voiceChatReconnecting({ replyCut: true })).currentMessages
+      ).toEqual([])
+      expect(chatAssistantReducer(state, ChatAssistantActions.voiceChatSessionResumed()).currentMessages).toEqual([])
+    })
+
+    it('should replay the saved history without duplicates and keep turns spoken since the resume', () => {
+      let state: ChatAssistantState = {
+        ...initialState,
+        currentChat: mockChat,
+        currentMessages: [message('msg-1', MessageType.Human, 'typed before')]
+      }
+      // A live voice turn, then the connection drops while the reply arrives.
+      state = chatAssistantReducer(
+        state,
+        ChatAssistantActions.voiceUserTranscriptReceived({ text: 'Hello', isFinal: true })
+      )
+      state = chatAssistantReducer(
+        state,
+        ChatAssistantActions.voiceBotTranscriptReceived({ text: 'Hi, I', spoken: false })
+      )
+      state = chatAssistantReducer(
+        state,
+        ChatAssistantActions.voiceUserTranscriptReceived({ text: 'And', isFinal: false })
+      )
+      state = chatAssistantReducer(state, ChatAssistantActions.voiceChatReconnecting({ replyCut: true }))
+      state = chatAssistantReducer(state, ChatAssistantActions.voiceChatSessionResumed())
+      // The user speaks again before the history arrives.
+      state = chatAssistantReducer(
+        state,
+        ChatAssistantActions.voiceUserTranscriptReceived({ text: 'Again', isFinal: true })
+      )
+
+      state = chatAssistantReducer(
+        state,
+        ChatAssistantActions.messagesLoaded({
+          chatId: mockChat.id,
+          preservePendingMessages: true,
+          preserveLiveVoice: true,
+          messages: [
+            message('msg-1', MessageType.Human, 'typed before'),
+            message('msg-2', MessageType.Human, 'Hello'),
+            { ...message('msg-3', MessageType.Assistant, 'Hi'), status: MessageStatus.Interrupted }
+          ]
+        })
+      )
+
+      expect(state.currentMessages?.map((m) => m.text)).toEqual(['typed before', 'Hello', 'Hi', 'Again'])
+      expect(
+        state.currentMessages?.some((m) => m.id === 'voice-user-streaming' || m.id === 'voice-bot-streaming')
+      ).toBe(false)
+    })
+
+    it('should keep a pending typed message and its wait when the history is reloaded after a resume', () => {
+      const state: ChatAssistantState = {
+        ...initialState,
+        currentChat: mockChat,
+        awaitingAssistantResponse: true,
+        currentMessages: [message('new', MessageType.Human), message('ai-temp', MessageType.Assistant)]
+      }
+
+      const result = chatAssistantReducer(
+        state,
+        ChatAssistantActions.messagesLoaded({
+          chatId: mockChat.id,
+          preservePendingMessages: true,
+          preserveLiveVoice: true,
+          messages: mockMessages
+        })
+      )
+
+      expect(ids(result)).toEqual(['new', 'ai-temp', 'msg1', 'msg2'])
+      expect(result.awaitingAssistantResponse).toBe(true)
+    })
+
+    it('should drop all live voice messages when the history is reloaded after the session ended', () => {
+      const state: ChatAssistantState = {
+        ...initialState,
+        currentChat: mockChat,
+        currentMessages: [message('voice-user-1', MessageType.Human)]
+      }
+
+      const result = chatAssistantReducer(
+        state,
+        ChatAssistantActions.messagesLoaded({
+          chatId: mockChat.id,
+          preservePendingMessages: true,
+          messages: mockMessages
+        })
+      )
+
+      expect(ids(result)).toEqual(['msg1', 'msg2'])
     })
   })
 

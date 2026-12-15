@@ -6,7 +6,17 @@
     <output class="voice-message voice-error" role="alert">{{ messageKey | translate }}</output>
   }
   @if (voiceChatEnabled) {
-    @if (notice(); as noticeKey) {
+    @if (reconnecting()) {
+      <output class="voice-message voice-notice voice-reconnecting">
+        <span class="pi pi-spin pi-spinner" aria-hidden="true"></span>
+        {{ 'VOICE.RECONNECTING_NOTICE' | translate }}
+      </output>
+    } @else if (turnsBlocked()) {
+      <output class="voice-message voice-notice voice-blocked" role="alert">
+        <span class="pi pi-hourglass" aria-hidden="true"></span>
+        {{ 'VOICE.TURNS_BLOCKED' | translate }}
+      </output>
+    } @else if (notice(); as noticeKey) {
       <output class="voice-message voice-notice">
         <span class="pi pi-info-circle" aria-hidden="true"></span>
         {{ noticeKey | translate }}
@@ -14,13 +24,17 @@
     }
     <div
       class="voice-live"
+      [class.voice-live-paused]="reconnecting() || turnsBlocked()"
       [class.voice-live-muted]="isMuted()"
       [class.voice-live-processing]="!isMuted() && activity() === 'processing'"
       [class.voice-live-speaking]="!isMuted() && activity() === 'speaking'"
     >
       <span class="voice-live-dot"></span>
       <output class="voice-live-status" aria-live="polite">{{ statusKey() | translate }}</output>
-      <app-voice-waveform [stream]="micStream()" [active]="voiceChatEnabled && !isMuted()"></app-voice-waveform>
+      <app-voice-waveform
+        [stream]="micStream()"
+        [active]="voiceChatEnabled && !isMuted() && !reconnecting() && !turnsBlocked()"
+      ></app-voice-waveform>
     </div>
 
     <div class="voice-mic-group flex align-items-center">
