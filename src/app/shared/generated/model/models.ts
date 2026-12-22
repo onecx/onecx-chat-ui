@@ -14,6 +14,7 @@ export * from './createChat';
 export * from './createMessage';
 export * from './message';
 export * from './messagePageResult';
+export * from './messageStatus';
 export * from './messageType';
 export * from './participant';
 export * from './participantType';

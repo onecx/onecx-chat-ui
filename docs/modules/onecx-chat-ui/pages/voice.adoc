@@ -47,15 +47,17 @@ If the permission is revoked while a voice chat runs, the voice chat stops.
 | Thinking | The user finished a turn and the assistant is preparing its answer.
 | Speaking | The assistant's answer is being played.
 | Muted | The microphone is muted (silence is sent, so the voice service notices the end of a turn).
+| Reconnecting | The connection was lost and the session is being resumed (see xref:voice-recovery.adoc[Voice recovery]).
+| Saving | The conversation cannot be saved for a moment; new turns wait until it can (see xref:voice-recovery.adoc[Voice recovery]).
 |===
 
 * *Captions:* the user's words appear live while they speak. Partial recognition is temporary and
   is replaced by the final text when the turn ends. The assistant's answer appears sentence by
   sentence while it is spoken.
 * *Interruption:* speaking while the assistant answers interrupts it. Its audio stops immediately
-  and the answer shown so far is marked *Interrupted*. The voice service keeps the text that was
-  already shown. After the chat history is reloaded the marker is no longer shown, because chat
-  messages have no status yet.
+  and the answer shown so far is marked *Interrupted*. The voice service saves the part of the
+  answer that was delivered, with the status `INTERRUPTED`, so the marker is also shown after the
+  chat history is reloaded.
 
 == Errors and typed fallback
 
@@ -70,7 +72,9 @@ a message explains why:
 | The session was idle for too long | Ended because it was inactive.
 | An audio message was too large | Ended because an audio message was too large.
 | The login expired | Ended because the login expired.
-| The connection to the voice service was lost | Ended because the connection was lost.
+| The connection to the voice service was lost and could not be resumed | Ended because the connection was lost.
+| A resume was refused because the login or the access could not be verified | Ended because the connection could not be restored with your access.
+| The conversation could not be saved consistently | Ended because the conversation could not be saved.
 | Any other failure of the voice service | Ended because of an error.
 |===
 
@@ -87,8 +91,8 @@ speaking; it disappears on the next turn:
 * the answer could not be spoken: it is shown as text instead;
 * the last turn could not be saved to the chat history.
 
-Reconnecting within a session and retrying recognition in the same session are not part of the
-pilot; a new voice session can be started at any time.
+A lost connection is resumed within the same voice session, and while the conversation cannot be
+saved, new turns wait. See xref:voice-recovery.adoc[Voice recovery].
 
 [#configuration]
 == Configuration
