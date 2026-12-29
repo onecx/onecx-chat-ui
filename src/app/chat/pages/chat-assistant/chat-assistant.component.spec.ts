@@ -131,6 +131,16 @@ describe('ChatAssistantComponent', () => {
       expect(store.dispatch).toHaveBeenCalledWith(ChatAssistantActions.voiceAssistantInterrupted())
     })
 
+    it('should dispatch the recovery of a lost voice connection', () => {
+      jest.spyOn(store, 'dispatch')
+
+      component.voiceConnectionInterrupted({ replyCut: true })
+      component.voiceSessionResumed()
+
+      expect(store.dispatch).toHaveBeenCalledWith(ChatAssistantActions.voiceChatReconnecting({ replyCut: true }))
+      expect(store.dispatch).toHaveBeenCalledWith(ChatAssistantActions.voiceChatSessionResumed())
+    })
+
     it('should dispatch new-chat voice preparation, start, and failure actions', () => {
       jest.spyOn(store, 'dispatch')
 

@@ -36,7 +36,7 @@ import { FloatLabelModule } from 'primeng/floatlabel'
 import { NewMessageIndicatorComponent } from '../new-message-indicator/new-message-indicator.component'
 import { VoiceComponent } from '../voice/voice.component'
 import { ChatScrollService } from '../../services/chat-scroll.service'
-import { voiceCaptureSupported } from '../../services/voice.service'
+import { ConnectionInterruption, voiceCaptureSupported } from '../../services/voice.service'
 
 @Component({
   selector: 'app-chat',
@@ -129,6 +129,12 @@ export class ChatComponent implements AfterViewInit, AfterViewChecked, OnChanges
 
   @Output()
   voiceAssistantInterrupted = new EventEmitter<void>()
+
+  @Output()
+  voiceConnectionInterrupted = new EventEmitter<ConnectionInterruption>()
+
+  @Output()
+  voiceSessionResumed = new EventEmitter<void>()
 
   @Output()
   voiceChatPreparationStarted = new EventEmitter<{ attemptId: string }>()

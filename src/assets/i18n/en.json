@@ -218,7 +218,9 @@
       "AUDIO_TOO_LARGE": "Voice chat ended because an audio message was too large. You can start a new one.",
       "TOKEN_EXPIRED": "Voice chat ended because your login expired. Continue by typing or start a new voice chat.",
       "CONNECTION_LOST": "Voice chat ended because the connection to the voice service was lost. Continue by typing or start a new voice chat.",
-      "FAILED": "Voice chat ended because of an error. Continue by typing or start a new voice chat."
+      "FAILED": "Voice chat ended because of an error. Continue by typing or start a new voice chat.",
+      "PERSISTENCE_INCONSISTENT": "Voice chat ended because the conversation could not be saved. Continue by typing or start a new voice chat.",
+      "RESUME_DENIED": "Voice chat ended because the connection could not be restored with your access. Continue by typing or start a new voice chat."
     },
     "PROCESSING": "Thinking",
     "SPEAKING": "Speaking",
@@ -238,6 +240,10 @@
       "LLM_FAILED": "The assistant could not answer. Please try again.",
       "TTS_FAILED": "The answer could not be spoken and is shown as text.",
       "NOT_SAVED": "The last turn could not be saved to the chat history."
-    }
+    },
+    "RECONNECTING": "Reconnecting",
+    "RECONNECTING_NOTICE": "The connection to the voice service was lost. Reconnecting to your voice chat…",
+    "TURNS_BLOCKED_STATUS": "Saving",
+    "TURNS_BLOCKED": "The conversation is being saved. You can speak again in a moment."
   }
 }

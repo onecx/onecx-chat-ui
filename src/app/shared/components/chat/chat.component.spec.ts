@@ -2,6 +2,7 @@ import { provideHttpClient } from '@angular/common/http'
 import { provideHttpClientTesting } from '@angular/common/http/testing'
 import { SimpleChange } from '@angular/core'
 import { ComponentFixture, TestBed } from '@angular/core/testing'
+import { By } from '@angular/platform-browser'
 
 import { AuthProxyService } from '@onecx/angular-auth'
 import { provideTranslateTestingService } from '@onecx/angular-testing'
@@ -9,6 +10,7 @@ import { provideTranslateTestingService } from '@onecx/angular-testing'
 import { ChatScrollService } from '../../services/chat-scroll.service'
 import { ChatComponent } from './chat.component'
 import { ChatMessage } from './chat.viewmodel'
+import { VoiceComponent } from '../voice/voice.component'
 import { UserService } from '@onecx/angular-integration-interface'
 import { of } from 'rxjs'
 
@@ -338,6 +340,20 @@ describe('ChatComponent', () => {
       expect(preparation).toHaveBeenCalledWith({ attemptId: 'attempt-1' })
       expect(requested).toHaveBeenCalledWith({ attemptId: 'attempt-1', agentId: 'agent-1' })
       expect(failed).toHaveBeenCalledWith({ attemptId: 'attempt-1' })
+    })
+
+    it('should relay the recovery of a lost voice connection', () => {
+      fixture.componentRef.setInput('voiceAiEnabled', true)
+      fixture.detectChanges()
+      const voice: VoiceComponent = fixture.debugElement.query(By.directive(VoiceComponent)).componentInstance
+      const interrupted = jest.spyOn(component.voiceConnectionInterrupted, 'emit')
+      const resumed = jest.spyOn(component.voiceSessionResumed, 'emit')
+
+      voice.voiceConnectionInterrupted.emit({ replyCut: true })
+      voice.voiceSessionResumed.emit()
+
+      expect(interrupted).toHaveBeenCalledWith({ replyCut: true })
+      expect(resumed).toHaveBeenCalledTimes(1)
     })
 
     it('should render the voice component inside the message box', () => {

@@ -161,6 +161,8 @@
               (voiceChatStopped)="onVoiceChatStopped()"
               (voiceSessionEnded)="onVoiceSessionEnded()"
               (assistantInterrupted)="onVoiceAssistantInterrupted()"
+              (voiceConnectionInterrupted)="voiceConnectionInterrupted.emit($event)"
+              (voiceSessionResumed)="voiceSessionResumed.emit()"
               (voiceChatPreparationStarted)="onVoiceChatPreparationStarted($event)"
               (voiceChatStartRequested)="onVoiceChatStartRequested($event)"
               (voiceChatStartFailed)="onVoiceChatStartFailed($event)"

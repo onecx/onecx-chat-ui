@@ -70,6 +70,8 @@ export const ChatAssistantActions = createActionGroup({
       messages: Message[]
       chatId?: string
       preservePendingMessages?: boolean
+      /** Reload after a resumed voice session: live voice turns spoken since the resume are kept. */
+      preserveLiveVoice?: boolean
     }>(),
     'messages loading failed': props<{
       error: string | null
@@ -115,6 +117,8 @@ export const ChatAssistantActions = createActionGroup({
       text: string
       spoken: boolean
     }>(),
-    'voice assistant interrupted': emptyProps()
+    'voice assistant interrupted': emptyProps(),
+    'voice chat reconnecting': props<{ replyCut: boolean }>(),
+    'voice chat session resumed': emptyProps()
   }
 })

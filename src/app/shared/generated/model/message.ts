@@ -7,6 +7,7 @@
  * https://openapi-generator.tech
  * Do not edit the class manually.
  */
+import { MessageStatus } from './messageStatus';
 import { MessageType } from './messageType';
 
 
@@ -20,6 +21,7 @@ export interface Message {
     type: MessageType;
     text?: string;
     userId?: string;
+    status?: MessageStatus;
 }
 
 

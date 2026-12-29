@@ -276,7 +276,8 @@ export class ChatAssistantEffects implements OnDestroy {
         ChatAssistantActions.messageSendingSuccessful,
         ChatAssistantActions.refreshCurrentChat,
         // The voice service saved the spoken turns; replace the live voice messages with them
-        ChatAssistantActions.voiceChatSessionEnded
+        ChatAssistantActions.voiceChatSessionEnded,
+        ChatAssistantActions.voiceChatSessionResumed
       ),
       concatLatestFrom(() => [this.store.select(chatAssistantSelectors.selectCurrentChat)]),
       filter(([action, chat]) => {
@@ -289,12 +290,15 @@ export class ChatAssistantEffects implements OnDestroy {
         }
 
         const chatId = chat.id ?? ''
-        const preservePendingMessages = action.type === ChatAssistantActions.voiceChatSessionEnded.type
+        const preserveLiveVoice = action.type === ChatAssistantActions.voiceChatSessionResumed.type
+        const preservePendingMessages =
+          preserveLiveVoice || action.type === ChatAssistantActions.voiceChatSessionEnded.type
         return this.chatInternalService.getChatMessages(chatId).pipe(
           map((response) => {
             return ChatAssistantActions.messagesLoaded({
               messages: response,
-              ...(preservePendingMessages ? { chatId, preservePendingMessages } : {})
+              ...(preservePendingMessages ? { chatId, preservePendingMessages } : {}),
+              ...(preserveLiveVoice ? { preserveLiveVoice } : {})
             })
           }),
           catchError((error) =>
