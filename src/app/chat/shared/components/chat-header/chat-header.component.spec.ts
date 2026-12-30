@@ -110,8 +110,8 @@ describe('ChatHeaderComponent', () => {
       fixture.componentRef.setInput('showExpand', true)
       fixture.detectChanges()
 
-      expect(expandButton().getAttribute('aria-label')).toBe('Expand Chat Assistant')
-      expect(fullscreenButton().getAttribute('aria-label')).toBe('Fullscreen Chat Assistant')
+      expect(expandButton().getAttribute('aria-label')).toBe('Expand')
+      expect(fullscreenButton().getAttribute('aria-label')).toBe('Fullscreen')
     })
 
     it('should hide expand and show the exit icon while fullscreen', () => {
@@ -130,7 +130,7 @@ describe('ChatHeaderComponent', () => {
       fixture.componentRef.setInput('expanded', true)
       fixture.detectChanges()
 
-      expect(expandButton().getAttribute('aria-label')).toBe('Restore Chat Assistant size')
+      expect(expandButton().getAttribute('aria-label')).toBe('Collapse')
       expect(fixture.nativeElement.querySelector('#chat_header_expand_button .pi-window-minimize')).toBeTruthy()
     })
 
