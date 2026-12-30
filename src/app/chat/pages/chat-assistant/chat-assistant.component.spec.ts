@@ -302,6 +302,18 @@ describe('ChatAssistantComponent', () => {
   describe('size controls', () => {
     afterEach(() => jest.restoreAllMocks())
 
+    it('should toggle size from the list header buttons', () => {
+      jest.spyOn(ChatPanelSizeTopic.prototype, 'publish').mockResolvedValue()
+      fixture.detectChanges()
+
+      fixture.nativeElement.querySelector('#chat_header_expand_button button').click()
+      fixture.nativeElement.querySelector('#chat_header_fullscreen_button button').click()
+      fixture.detectChanges()
+
+      expect(component.expanded).toBe(true)
+      expect(component.fullscreen).toBe(true)
+    })
+
     it('should publish expanded state when expand is toggled', () => {
       const publishSpy = jest.spyOn(ChatPanelSizeTopic.prototype, 'publish').mockResolvedValue()
 
@@ -329,6 +341,17 @@ describe('ChatAssistantComponent', () => {
 
       expect(component.fullscreen).toBe(false)
       expect(component._sidebarVisible).toBe(true)
+    })
+
+    it('should log an error when publishing the size rejects', async () => {
+      const error = new Error('size publish failed')
+      const consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation(() => undefined)
+      jest.spyOn(ChatPanelSizeTopic.prototype, 'publish').mockRejectedValue(error)
+
+      component.toggleExpanded()
+      await Promise.resolve()
+
+      expect(consoleErrorSpy).toHaveBeenCalledWith(error)
     })
 
     it('should reset expanded and fullscreen state when the panel closes', () => {
