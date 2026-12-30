@@ -1,10 +1,20 @@
-<aside class="chat-panel" [attr.aria-label]="'CHAT.TITLE_AI' | translate" [class.chat-panel-open]="_sidebarVisible">
+<aside
+  class="chat-panel"
+  [attr.aria-label]="'CHAT.TITLE_AI' | translate"
+  [class.chat-panel-open]="_sidebarVisible"
+  [class.chat-panel-expanded]="expanded"
+  [class.chat-panel-fullscreen]="fullscreen"
+>
   @let vm = viewModel$ | async;
   @if (vm) {
     <div class="onecx-companion-container chat-panel-content flex flex-column min-w-0 min-h-0 overflow-hidden">
       @if (!vm.selectedChatMode && !vm.currentChat) {
         <app-chat-list-screen
           class="flex-1 min-h-0"
+          [expanded]="expanded"
+          [fullscreen]="fullscreen"
+          (expandClicked)="toggleExpanded()"
+          (fullscreenClicked)="toggleFullscreen()"
           (selectMode)="selectChatMode($event)"
           (chatSelected)="chatSelected($event)"
           (deleteChat)="deleteChat($event)"
@@ -27,7 +37,12 @@
             [backLabelKey]="vm.settingsOpen ? 'CHAT.HEADER.BACK_TO_CHAT' : 'CHAT.HEADER.BACK_TO_CHATLIST'"
             (backClicked)="vm.settingsOpen ? closeSettings() : goBack()"
             (settingsClicked)="openSettings()"
+            [showExpand]="true"
+            [expanded]="expanded"
+            [fullscreen]="fullscreen"
             (closed)="closeSidebar()"
+            (expandClicked)="toggleExpanded()"
+            (fullscreenClicked)="toggleFullscreen()"
           ></app-chat-header>
           @if (vm.settingsOpen) {
             <app-chat-settings

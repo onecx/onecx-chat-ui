@@ -54,7 +54,11 @@ export class ChatListScreenComponent implements OnInit {
   private readonly store = inject(Store)
 
   protected readonly ChatType = ChatType
+  expanded = input(false)
+  fullscreen = input(false)
   @Output() selectMode = new EventEmitter<{ mode: ChatType | 'close'; chatName?: string }>()
+  @Output() expandClicked = new EventEmitter<void>()
+  @Output() fullscreenClicked = new EventEmitter<void>()
   @Output() chatSelected = new EventEmitter<Chat>()
   @Output() deleteChat = new EventEmitter<Chat>()
 

@@ -10,6 +10,7 @@ import { NotificationService } from '@onecx/angular-integration-interface'
 
 import { ChatType } from 'src/app/shared/generated'
 import { ChatPanelVisibilityTopic } from 'src/app/shared/topics/chat-panel-visibility.topic'
+import { ChatPanelSizeTopic } from 'src/app/shared/topics/chat-panel-size.topic'
 import { ChatAssistantActions } from './chat-assistant.actions'
 import { ChatAssistantComponent } from './chat-assistant.component'
 import { initialState } from './chat-assistant.reducers'
@@ -295,6 +296,52 @@ describe('ChatAssistantComponent', () => {
       document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
 
       expect(store.dispatch).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('size controls', () => {
+    afterEach(() => jest.restoreAllMocks())
+
+    it('should publish expanded state when expand is toggled', () => {
+      const publishSpy = jest.spyOn(ChatPanelSizeTopic.prototype, 'publish').mockResolvedValue()
+
+      component.toggleExpanded()
+
+      expect(component.expanded).toBe(true)
+      expect(publishSpy).toHaveBeenCalledWith({ expanded: true, fullscreen: false })
+    })
+
+    it('should keep expanded state when fullscreen is toggled on top of it', () => {
+      const publishSpy = jest.spyOn(ChatPanelSizeTopic.prototype, 'publish').mockResolvedValue()
+      component.toggleExpanded()
+
+      component.toggleFullscreen()
+
+      expect(publishSpy).toHaveBeenLastCalledWith({ expanded: true, fullscreen: true })
+    })
+
+    it('should leave fullscreen on escape without closing the panel', () => {
+      jest.spyOn(ChatPanelSizeTopic.prototype, 'publish').mockResolvedValue()
+      component._sidebarVisible = true
+      component.toggleFullscreen()
+
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+
+      expect(component.fullscreen).toBe(false)
+      expect(component._sidebarVisible).toBe(true)
+    })
+
+    it('should reset expanded and fullscreen state when the panel closes', () => {
+      const publishSpy = jest.spyOn(ChatPanelSizeTopic.prototype, 'publish').mockResolvedValue()
+      component._sidebarVisible = true
+      component.toggleExpanded()
+      component.toggleFullscreen()
+
+      component.closeSidebar()
+
+      expect(component.expanded).toBe(false)
+      expect(component.fullscreen).toBe(false)
+      expect(publishSpy).toHaveBeenLastCalledWith({ expanded: false, fullscreen: false })
     })
   })
 

@@ -2,11 +2,13 @@ import {
   AfterViewInit,
   ChangeDetectionStrategy,
   Component,
+  DestroyRef,
   ElementRef,
   HostListener,
   inject,
   Input
 } from '@angular/core'
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop'
 import { FormsModule } from '@angular/forms'
 import { TranslateModule, TranslateService } from '@ngx-translate/core'
 import { TooltipModule } from 'primeng/tooltip'
@@ -31,6 +33,7 @@ import { ChatAssistantComponent } from 'src/app/chat/pages/chat-assistant/chat-a
 import { ChatInternalService } from 'src/app/shared/services/chat-internal.service'
 import { VoiceConfigService } from 'src/app/shared/services/voice-config.service'
 import { ChatsService } from 'src/app/shared/generated'
+import { ChatPanelSizeTopic } from 'src/app/shared/topics/chat-panel-size.topic'
 
 export function slotInitializer(slotService: SlotService) {
   return () => slotService.init()
@@ -73,6 +76,9 @@ export class OneCXChatPanelComponent implements ocxRemoteComponent, ocxRemoteWeb
   permissions: string[] = []
   loading = true
   private readonly voiceConfig = inject(VoiceConfigService)
+  private fullscreen = false
+  private readonly destroyRef = inject(DestroyRef)
+  private readonly sizeTopic = new ChatPanelSizeTopic()
 
   @Input() set ocxRemoteComponentConfig(config: RemoteComponentConfig) {
     this.ocxInitRemoteComponent(config)
@@ -80,6 +86,11 @@ export class OneCXChatPanelComponent implements ocxRemoteComponent, ocxRemoteWeb
 
   constructor() {
     this.translateService.use(this.userService.lang$.getValue())
+    this.sizeTopic.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((size) => {
+      this.fullscreen = size.fullscreen
+      this.fitHeightToViewport()
+    })
+    this.destroyRef.onDestroy(() => this.sizeTopic.destroy())
   }
 
   ngAfterViewInit(): void {
@@ -91,7 +102,32 @@ export class OneCXChatPanelComponent implements ocxRemoteComponent, ocxRemoteWeb
   @HostListener('window:resize')
   fitHeightToViewport(): void {
     const host = this.hostRef.nativeElement
+    if (this.fullscreen) {
+      this.applyFullscreenLayout(host)
+      return
+    }
+    this.clearFullscreenLayout(host)
     host.style.height = `${Math.max(0, window.innerHeight - host.getBoundingClientRect().top)}px`
+  }
+
+  // Fullscreen covers the shell body: it starts below the shell header and stops above the shell footer.
+  // Both are measured because the shell lays them out and this remote cannot know their heights.
+  private applyFullscreenLayout(host: HTMLElement): void {
+    const headerBottom = document.getElementById('ocx_header')?.getBoundingClientRect().bottom ?? 0
+    const footerTop =
+      document.querySelector('.onecx-viewport-wrapper > footer')?.getBoundingClientRect().top ?? window.innerHeight
+    Object.assign(host.style, {
+      position: 'fixed',
+      top: `${headerBottom}px`,
+      left: '0',
+      width: '100vw',
+      height: `${Math.max(0, footerTop - headerBottom)}px`,
+      zIndex: '1000'
+    })
+  }
+
+  private clearFullscreenLayout(host: HTMLElement): void {
+    Object.assign(host.style, { position: '', top: '', left: '', width: '', zIndex: '' })
   }
 
   ocxInitRemoteComponent(config: RemoteComponentConfig): void {

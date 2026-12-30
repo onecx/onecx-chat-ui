@@ -15,6 +15,16 @@
   &.chat-panel-open {
     width: 30rem;
   }
+
+  // Expanded width is capped by the viewport so it never exceeds the screen on narrow windows.
+  &.chat-panel-open.chat-panel-expanded {
+    width: min(60rem, 100vw);
+  }
+
+  // Fullscreen fills the panel host, which the panel component positions over the shell body.
+  &.chat-panel-open.chat-panel-fullscreen {
+    width: 100%;
+  }
 }
 
 .chat-panel-content {
@@ -25,6 +35,14 @@
 
   .chat-panel-open & {
     visibility: visible;
+  }
+
+  .chat-panel-expanded & {
+    width: min(60rem, 100vw);
+  }
+
+  .chat-panel-fullscreen & {
+    width: 100%;
   }
 }
 
