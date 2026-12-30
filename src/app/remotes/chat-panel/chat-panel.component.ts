@@ -178,8 +178,17 @@ export class OneCXChatPanelComponent implements ocxRemoteComponent, ocxRemoteWeb
 
   // Both are measured because the shell lays them out and this remote cannot know their heights.
   // The host leaves the header flow before measuring, otherwise the header still reserves the panel's height.
+  // The host paints its own surface for the whole fullscreen cycle, so the shell never shows through while the
+  // fullscreen class is already removed and the size change is still on its way.
   private applyFullscreenLayout(host: HTMLElement): void {
-    Object.assign(host.style, { position: 'fixed', top: '0', left: '0', width: '100vw', zIndex: '1000' })
+    Object.assign(host.style, {
+      position: 'fixed',
+      top: '0',
+      left: '0',
+      width: '100vw',
+      zIndex: '1000',
+      background: 'var(--p-content-background, #ffffff)'
+    })
     const headerBottom = document.getElementById('ocx_header')?.getBoundingClientRect().bottom ?? 0
     const footerTop =
       document.querySelector('.onecx-viewport-wrapper > footer')?.getBoundingClientRect().top ?? window.innerHeight
