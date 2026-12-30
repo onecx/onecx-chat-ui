@@ -323,6 +323,33 @@ describe('ChatAssistantComponent', () => {
       expect(publishSpy).toHaveBeenCalledWith({ expanded: true, fullscreen: false })
     })
 
+    it('should expand with a width transition on the chat content', () => {
+      jest.spyOn(ChatPanelSizeTopic.prototype, 'publish').mockResolvedValue()
+
+      component.toggleExpanded()
+
+      expect(component.resizing).toBe(true)
+    })
+
+    it('should not mark the content as resizing when fullscreen is toggled', () => {
+      jest.spyOn(ChatPanelSizeTopic.prototype, 'publish').mockResolvedValue()
+
+      component.toggleFullscreen()
+
+      expect(component.resizing).toBe(false)
+    })
+
+    it('should clear resizing when the width transition ends', () => {
+      jest.spyOn(ChatPanelSizeTopic.prototype, 'publish').mockResolvedValue()
+      component.toggleExpanded()
+
+      component.onContentTransitionEnd({ propertyName: 'visibility' } as TransitionEvent)
+      expect(component.resizing).toBe(true)
+
+      component.onContentTransitionEnd({ propertyName: 'width' } as TransitionEvent)
+      expect(component.resizing).toBe(false)
+    })
+
     it('should keep expanded state when fullscreen is toggled on top of it', () => {
       const publishSpy = jest.spyOn(ChatPanelSizeTopic.prototype, 'publish').mockResolvedValue()
       component.toggleExpanded()

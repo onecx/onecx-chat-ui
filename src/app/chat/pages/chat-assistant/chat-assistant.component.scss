@@ -26,8 +26,9 @@
   }
 }
 
-// The content width is not transitioned: the panel host measures its flow size from it, and a transitioning width
-// would make the fullscreen animation land on an intermediate size.
+// The content width is transitioned only while the user expands or collapses the panel (see `resizing`).
+// Fullscreen changes are not transitioned: the panel host measures its flow size from this content, and a
+// transitioning width would make the fullscreen animation land on an intermediate size.
 .chat-panel-content {
   width: 30rem;
   height: 100%;
@@ -36,6 +37,12 @@
 
   .chat-panel-open & {
     visibility: visible;
+  }
+
+  &.chat-panel-resizing {
+    transition:
+      visibility 0.3s,
+      width 0.3s cubic-bezier(0.2, 0, 0, 1);
   }
 
   // Expanded width is capped by the viewport so it never exceeds the screen on narrow windows.

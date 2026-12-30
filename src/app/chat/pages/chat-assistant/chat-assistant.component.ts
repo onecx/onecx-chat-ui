@@ -76,6 +76,8 @@ export class ChatAssistantComponent implements OnChanges {
   _sidebarVisible = false
   expanded = false
   fullscreen = false
+  // Set only while the expand width transition runs; fullscreen changes never set it.
+  resizing = false
 
   @Input()
   set sidebarVisible(val: boolean) {
@@ -170,7 +172,14 @@ export class ChatAssistantComponent implements OnChanges {
 
   toggleExpanded() {
     this.expanded = !this.expanded
+    this.resizing = true
     this.publishSize()
+  }
+
+  onContentTransitionEnd(event: TransitionEvent) {
+    if (event.propertyName === 'width') {
+      this.resizing = false
+    }
   }
 
   toggleFullscreen() {

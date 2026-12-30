@@ -39,8 +39,9 @@ export function slotInitializer(slotService: SlotService) {
   return () => slotService.init()
 }
 
-// Matches the 0.3s width transition in chat-assistant.component.scss, so the host and its content move together.
+// Must match the width transition in chat-assistant.component.scss, so expand and fullscreen feel the same.
 const SIZE_TRANSITION_MS = 300
+const SIZE_TRANSITION_EASING = 'cubic-bezier(0.2, 0, 0, 1)'
 
 @Component({
   selector: 'app-chat-panel',
@@ -120,6 +121,8 @@ export class OneCXChatPanelComponent implements ocxRemoteComponent, ocxRemoteWeb
   // Entering grows from the panel's own right edge. Leaving keeps the host fixed on its final place until the
   // animation ends, so it does not jump when it returns to the flow. The shell applies the flow layout before the
   // message is sent, so the flow place can be measured right away.
+  // The content width is animated with the same keyframes, so the chat is resized with the host instead of being
+  // cropped while the host shrinks.
   private applySizeChange(fullscreen: boolean): void {
     const host = this.hostRef.nativeElement
     const from = host.getBoundingClientRect()
@@ -155,10 +158,11 @@ export class OneCXChatPanelComponent implements ocxRemoteComponent, ocxRemoteWeb
     if (typeof host.animate !== 'function') {
       return
     }
-    const animation = host.animate([this.frameOf(from), this.frameOf(to)], {
-      duration: SIZE_TRANSITION_MS,
-      easing: 'ease'
-    })
+    const options: KeyframeAnimationOptions = { duration: SIZE_TRANSITION_MS, easing: SIZE_TRANSITION_EASING }
+    host
+      .querySelector<HTMLElement>('.chat-panel-content')
+      ?.animate?.([{ width: `${from.width}px` }, { width: `${to.width}px` }], options)
+    const animation = host.animate([this.frameOf(from), this.frameOf(to)], options)
     animation.onfinish = () => {
       // A newer fullscreen change may have started meanwhile; only the latest leave may return the host to the flow.
       if (!this.fullscreen) {

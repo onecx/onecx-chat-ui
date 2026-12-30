@@ -7,7 +7,11 @@
 >
   @let vm = viewModel$ | async;
   @if (vm) {
-    <div class="onecx-companion-container chat-panel-content flex flex-column min-w-0 min-h-0 overflow-hidden">
+    <div
+      class="onecx-companion-container chat-panel-content flex flex-column min-w-0 min-h-0 overflow-hidden"
+      [class.chat-panel-resizing]="resizing"
+      (transitionend)="onContentTransitionEnd($event)"
+    >
       @if (!vm.selectedChatMode && !vm.currentChat) {
         <app-chat-list-screen
           class="flex-1 min-h-0"

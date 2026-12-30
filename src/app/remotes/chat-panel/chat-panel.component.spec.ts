@@ -187,7 +187,25 @@ describe('OneCXChatPanelComponent', () => {
 
       expect((host as unknown as { animate: jest.Mock }).animate).toHaveBeenCalledWith(
         [expect.objectContaining({ top: '0px' }), expect.objectContaining({ top: '0px' })],
-        { duration: 300, easing: 'ease' }
+        { duration: 300, easing: 'cubic-bezier(0.2, 0, 0, 1)' }
+      )
+    })
+
+    it('should resize the chat content together with the host', () => {
+      let content = host.querySelector<HTMLElement>('.chat-panel-content')
+      if (!content) {
+        content = document.createElement('div')
+        content.className = 'chat-panel-content'
+        host.appendChild(content)
+      }
+      const contentAnimate = jest.fn(() => ({ onfinish: null }))
+      Object.defineProperty(content, 'animate', { configurable: true, value: contentAnimate })
+
+      setFullscreen(true)
+
+      expect(contentAnimate).toHaveBeenCalledWith(
+        [{ width: expect.stringMatching(/px$/) }, { width: expect.stringMatching(/px$/) }],
+        { duration: 300, easing: 'cubic-bezier(0.2, 0, 0, 1)' }
       )
     })
 
