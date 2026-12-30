@@ -121,6 +121,26 @@ describe('OneCXChatPanelComponent', () => {
       expect(hostStyles.height).toBe('640px')
     })
 
+    it('should measure the header without the fullscreen panel in its flow', async () => {
+      document.body.innerHTML =
+        '<div class="onecx-viewport-wrapper"><header id="ocx_header"></header><footer></footer></div>'
+      setUp()
+      const host = fixture.nativeElement as HTMLElement
+      // The header only shrinks once the panel is no longer in its flow.
+      jest
+        .spyOn(document.getElementById('ocx_header')!, 'getBoundingClientRect')
+        .mockImplementation(() => ({ bottom: host.style.position === 'fixed' ? 56 : 582 }) as DOMRect)
+      jest
+        .spyOn(document.querySelector('.onecx-viewport-wrapper > footer')!, 'getBoundingClientRect')
+        .mockReturnValue({ top: 720 } as DOMRect)
+
+      await new ChatPanelSizeTopic().publish({ expanded: true, fullscreen: true })
+      await fixture.whenStable()
+
+      expect(host.style.top).toBe('56px')
+      expect(host.style.height).toBe('664px')
+    })
+
     it('should restore the viewport-fitted layout when fullscreen is left', async () => {
       setUp()
       await new ChatPanelSizeTopic().publish({ expanded: false, fullscreen: true })
