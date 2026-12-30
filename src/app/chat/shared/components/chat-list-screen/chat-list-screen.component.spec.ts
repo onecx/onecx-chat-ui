@@ -520,4 +520,17 @@ describe('ChatListScreenComponent', () => {
       expect(key).toBe('CHAT.TITLE.DIRECT')
     })
   })
+
+  describe('expand and fullscreen controls', () => {
+    it('should forward header expand and fullscreen clicks as outputs', () => {
+      jest.spyOn(component.expandClicked, 'emit')
+      jest.spyOn(component.fullscreenClicked, 'emit')
+
+      fixture.nativeElement.querySelector('#chat_header_expand_button button').click()
+      fixture.nativeElement.querySelector('#chat_header_fullscreen_button button').click()
+
+      expect(component.expandClicked.emit).toHaveBeenCalled()
+      expect(component.fullscreenClicked.emit).toHaveBeenCalled()
+    })
+  })
 })

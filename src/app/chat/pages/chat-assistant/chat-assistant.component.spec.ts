@@ -10,6 +10,7 @@ import { NotificationService } from '@onecx/angular-integration-interface'
 
 import { ChatType } from 'src/app/shared/generated'
 import { ChatPanelVisibilityTopic } from 'src/app/shared/topics/chat-panel-visibility.topic'
+import { ChatPanelSizeTopic } from 'src/app/shared/topics/chat-panel-size.topic'
 import { ChatAssistantActions } from './chat-assistant.actions'
 import { ChatAssistantComponent } from './chat-assistant.component'
 import { initialState } from './chat-assistant.reducers'
@@ -295,6 +296,102 @@ describe('ChatAssistantComponent', () => {
       document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
 
       expect(store.dispatch).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('size controls', () => {
+    afterEach(() => jest.restoreAllMocks())
+
+    it('should toggle size from the list header buttons', () => {
+      jest.spyOn(ChatPanelSizeTopic.prototype, 'publish').mockResolvedValue()
+      fixture.detectChanges()
+
+      fixture.nativeElement.querySelector('#chat_header_expand_button button').click()
+      fixture.nativeElement.querySelector('#chat_header_fullscreen_button button').click()
+      fixture.detectChanges()
+
+      expect(component.expanded).toBe(true)
+      expect(component.fullscreen).toBe(true)
+    })
+
+    it('should publish expanded state when expand is toggled', () => {
+      const publishSpy = jest.spyOn(ChatPanelSizeTopic.prototype, 'publish').mockResolvedValue()
+
+      component.toggleExpanded()
+
+      expect(component.expanded).toBe(true)
+      expect(publishSpy).toHaveBeenCalledWith({ expanded: true, fullscreen: false })
+    })
+
+    it('should expand with a width transition on the chat content', () => {
+      jest.spyOn(ChatPanelSizeTopic.prototype, 'publish').mockResolvedValue()
+
+      component.toggleExpanded()
+
+      expect(component.resizing).toBe(true)
+    })
+
+    it('should not mark the content as resizing when fullscreen is toggled', () => {
+      jest.spyOn(ChatPanelSizeTopic.prototype, 'publish').mockResolvedValue()
+
+      component.toggleFullscreen()
+
+      expect(component.resizing).toBe(false)
+    })
+
+    it('should clear resizing when the width transition ends', () => {
+      jest.spyOn(ChatPanelSizeTopic.prototype, 'publish').mockResolvedValue()
+      component.toggleExpanded()
+
+      component.onContentTransitionEnd({ propertyName: 'visibility' } as TransitionEvent)
+      expect(component.resizing).toBe(true)
+
+      component.onContentTransitionEnd({ propertyName: 'width' } as TransitionEvent)
+      expect(component.resizing).toBe(false)
+    })
+
+    it('should keep expanded state when fullscreen is toggled on top of it', () => {
+      const publishSpy = jest.spyOn(ChatPanelSizeTopic.prototype, 'publish').mockResolvedValue()
+      component.toggleExpanded()
+
+      component.toggleFullscreen()
+
+      expect(publishSpy).toHaveBeenLastCalledWith({ expanded: true, fullscreen: true })
+    })
+
+    it('should leave fullscreen on escape without closing the panel', () => {
+      jest.spyOn(ChatPanelSizeTopic.prototype, 'publish').mockResolvedValue()
+      component._sidebarVisible = true
+      component.toggleFullscreen()
+
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+
+      expect(component.fullscreen).toBe(false)
+      expect(component._sidebarVisible).toBe(true)
+    })
+
+    it('should log an error when publishing the size rejects', async () => {
+      const error = new Error('size publish failed')
+      const consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation(() => undefined)
+      jest.spyOn(ChatPanelSizeTopic.prototype, 'publish').mockRejectedValue(error)
+
+      component.toggleExpanded()
+      await Promise.resolve()
+
+      expect(consoleErrorSpy).toHaveBeenCalledWith(error)
+    })
+
+    it('should reset expanded and fullscreen state when the panel closes', () => {
+      const publishSpy = jest.spyOn(ChatPanelSizeTopic.prototype, 'publish').mockResolvedValue()
+      component._sidebarVisible = true
+      component.toggleExpanded()
+      component.toggleFullscreen()
+
+      component.closeSidebar()
+
+      expect(component.expanded).toBe(false)
+      expect(component.fullscreen).toBe(false)
+      expect(publishSpy).toHaveBeenLastCalledWith({ expanded: false, fullscreen: false })
     })
   })
 

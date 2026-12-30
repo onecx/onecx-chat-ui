@@ -3,9 +3,14 @@
     [title]="getGreetingKey() | translate"
     [showBack]="isCreatingChat"
     [showClose]="true"
+    [showExpand]="true"
+    [expanded]="expanded()"
+    [fullscreen]="fullscreen()"
     [backLabelKey]="'CHAT.HEADER.BACK_TO_CHATLIST'"
     (backClicked)="onBackClicked()"
     (closed)="selectMode.emit({ mode: 'close' })"
+    (expandClicked)="expandClicked.emit()"
+    (fullscreenClicked)="fullscreenClicked.emit()"
   ></app-chat-header>
   @let voiceError = voiceChatStartError();
   <div class="flex flex-column flex-1 items-center min-h-0">

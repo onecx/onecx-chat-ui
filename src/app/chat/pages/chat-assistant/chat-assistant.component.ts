@@ -30,6 +30,7 @@ import { ChatComponent } from 'src/app/shared/components/chat/chat.component'
 import { Chat, ChatType } from 'src/app/shared/generated'
 import { ChatPanelVisibilityTopic } from 'src/app/shared/topics/chat-panel-visibility.topic'
 import { VoiceConfigService } from 'src/app/shared/services/voice-config.service'
+import { ChatPanelSizeTopic } from 'src/app/shared/topics/chat-panel-size.topic'
 import { ChatHeaderComponent } from 'src/app/chat/shared/components/chat-header/chat-header.component'
 import { ChatListScreenComponent } from 'src/app/chat/shared/components/chat-list-screen/chat-list-screen.component'
 import {
@@ -71,7 +72,12 @@ export class ChatAssistantComponent implements OnChanges {
   private readonly destroyRef = inject(DestroyRef)
   protected readonly ChatType = ChatType
   private readonly visibilityTopic = new ChatPanelVisibilityTopic()
+  private readonly sizeTopic = new ChatPanelSizeTopic()
   _sidebarVisible = false
+  expanded = false
+  fullscreen = false
+  // Set only while the expand width transition runs; fullscreen changes never set it.
+  resizing = false
 
   @Input()
   set sidebarVisible(val: boolean) {
@@ -156,14 +162,45 @@ export class ChatAssistantComponent implements OnChanges {
 
   closeSidebar() {
     this._sidebarVisible = false
+    this.expanded = false
+    this.fullscreen = false
     this.sidebarVisibleChange.emit(false)
     this.store.dispatch(ChatAssistantActions.chatPanelClosed())
     this.visibilityTopic.publish(false).catch((err) => console.error(err))
+    this.publishSize()
+  }
+
+  toggleExpanded() {
+    this.expanded = !this.expanded
+    this.resizing = true
+    this.publishSize()
+  }
+
+  onContentTransitionEnd(event: TransitionEvent) {
+    if (event.propertyName === 'width') {
+      this.resizing = false
+    }
+  }
+
+  toggleFullscreen() {
+    this.fullscreen = !this.fullscreen
+    // Leaving fullscreen: apply the normal layout before the panel host measures its flow place.
+    if (!this.fullscreen) {
+      this.cdr.detectChanges()
+    }
+    this.publishSize()
+  }
+
+  private publishSize() {
+    this.sizeTopic.publish({ expanded: this.expanded, fullscreen: this.fullscreen }).catch((err) => console.error(err))
   }
 
   @HostListener('document:keydown.escape')
   onEscape() {
-    if (this._sidebarVisible) {
+    // Escape leaves fullscreen first; a second press closes the panel.
+    if (this.fullscreen) {
+      this.toggleFullscreen()
+    } else if (this._sidebarVisible) {
       this.closeSidebar()
     }
   }

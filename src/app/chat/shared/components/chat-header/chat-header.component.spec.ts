@@ -96,4 +96,55 @@ describe('ChatHeaderComponent', () => {
 
     expect(button?.getAttribute('aria-label')).toBe('Go to Chat')
   })
+
+  describe('expand and fullscreen controls', () => {
+    const expandButton = () => fixture.nativeElement.querySelector('#chat_header_expand_button button')
+    const fullscreenButton = () => fixture.nativeElement.querySelector('#chat_header_fullscreen_button button')
+
+    it('should not show expand and fullscreen buttons by default', () => {
+      expect(expandButton()).toBeFalsy()
+      expect(fullscreenButton()).toBeFalsy()
+    })
+
+    it('should show expand and fullscreen labels when the panel is at its normal size', () => {
+      fixture.componentRef.setInput('showExpand', true)
+      fixture.detectChanges()
+
+      expect(expandButton().getAttribute('aria-label')).toBe('Expand')
+      expect(fullscreenButton().getAttribute('aria-label')).toBe('Fullscreen')
+    })
+
+    it('should hide expand and show the exit icon while fullscreen', () => {
+      fixture.componentRef.setInput('showExpand', true)
+      fixture.componentRef.setInput('expanded', true)
+      fixture.componentRef.setInput('fullscreen', true)
+      fixture.detectChanges()
+
+      expect(expandButton()).toBeFalsy()
+      expect(fullscreenButton().getAttribute('aria-label')).toBe('Exit fullscreen')
+      expect(fixture.nativeElement.querySelector('#chat_header_fullscreen_button .pi-window-minimize')).toBeTruthy()
+    })
+
+    it('should show restore label and expand icon while expanded but not fullscreen', () => {
+      fixture.componentRef.setInput('showExpand', true)
+      fixture.componentRef.setInput('expanded', true)
+      fixture.detectChanges()
+
+      expect(expandButton().getAttribute('aria-label')).toBe('Collapse')
+      expect(fixture.nativeElement.querySelector('#chat_header_expand_button .pi-window-minimize')).toBeTruthy()
+    })
+
+    it('should emit expandClicked and fullscreenClicked when the buttons are clicked', () => {
+      fixture.componentRef.setInput('showExpand', true)
+      fixture.detectChanges()
+      jest.spyOn(component.expandClicked, 'emit')
+      jest.spyOn(component.fullscreenClicked, 'emit')
+
+      expandButton().click()
+      fullscreenButton().click()
+
+      expect(component.expandClicked.emit).toHaveBeenCalled()
+      expect(component.fullscreenClicked.emit).toHaveBeenCalled()
+    })
+  })
 })

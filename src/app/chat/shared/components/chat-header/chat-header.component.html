@@ -19,6 +19,34 @@
   </div>
 
   <div class="ml-auto flex align-items-center">
+    @if (showExpand && !fullscreen) {
+      <p-button
+        [icon]="expanded ? 'pi pi-window-minimize' : 'pi pi-window-maximize'"
+        id="chat_header_expand_button"
+        severity="contrast"
+        (onClick)="expandClicked.emit()"
+        (onKeydown)="expandClicked.emit()"
+        [text]="true"
+        [rounded]="true"
+        [ariaLabel]="(expanded ? 'CHAT.HEADER.COLLAPSE' : 'CHAT.HEADER.EXPAND') | translate"
+        tooltipPosition="left"
+        [pTooltip]="(expanded ? 'CHAT.HEADER.COLLAPSE' : 'CHAT.HEADER.EXPAND') | translate"
+      />
+    }
+    @if (showExpand) {
+      <p-button
+        [icon]="fullscreen ? 'pi pi-window-minimize' : 'pi pi-expand'"
+        id="chat_header_fullscreen_button"
+        severity="contrast"
+        (onClick)="fullscreenClicked.emit()"
+        (onKeydown)="fullscreenClicked.emit()"
+        [text]="true"
+        [rounded]="true"
+        [ariaLabel]="(fullscreen ? 'CHAT.HEADER.EXIT_FULLSCREEN' : 'CHAT.HEADER.FULLSCREEN') | translate"
+        tooltipPosition="left"
+        [pTooltip]="(fullscreen ? 'CHAT.HEADER.EXIT_FULLSCREEN' : 'CHAT.HEADER.FULLSCREEN') | translate"
+      />
+    }
     @if (showSettings) {
       <p-button
         icon="pi pi-cog"
@@ -29,6 +57,7 @@
         [text]="true"
         [rounded]="true"
         [ariaLabel]="'CHAT.HEADER.SETTINGS' | translate"
+        tooltipPosition="left"
         [pTooltip]="'CHAT.HEADER.SETTINGS' | translate"
       />
     }
@@ -42,6 +71,7 @@
         [text]="true"
         [rounded]="true"
         [ariaLabel]="'CHAT.HEADER.CLOSE' | translate"
+        tooltipPosition="left"
         [pTooltip]="'CHAT.HEADER.CLOSE' | translate"
       />
     }
