@@ -22,8 +22,10 @@
   }
 
   // Fullscreen fills the panel host, which the panel component positions over the shell body.
+  // The surface must be opaque, otherwise the shell content underneath shows through.
   &.chat-panel-open.chat-panel-fullscreen {
     width: 100%;
+    background: var(--p-content-background, #ffffff);
   }
 }
 
