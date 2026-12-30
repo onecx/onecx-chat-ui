@@ -39,6 +39,9 @@ export function slotInitializer(slotService: SlotService) {
   return () => slotService.init()
 }
 
+// Matches the 0.3s width transition in chat-assistant.component.scss, so the host and its content move together.
+const SIZE_TRANSITION_MS = 300
+
 @Component({
   selector: 'app-chat-panel',
   imports: [
@@ -87,8 +90,11 @@ export class OneCXChatPanelComponent implements ocxRemoteComponent, ocxRemoteWeb
   constructor() {
     this.translateService.use(this.userService.lang$.getValue())
     this.sizeTopic.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((size) => {
-      this.fullscreen = size.fullscreen
-      this.fitHeightToViewport()
+      if (size.fullscreen === this.fullscreen) {
+        this.fitHeightToViewport()
+        return
+      }
+      this.applySizeChange(size.fullscreen)
     })
     this.destroyRef.onDestroy(() => this.sizeTopic.destroy())
   }
@@ -110,7 +116,64 @@ export class OneCXChatPanelComponent implements ocxRemoteComponent, ocxRemoteWeb
     host.style.height = `${Math.max(0, window.innerHeight - host.getBoundingClientRect().top)}px`
   }
 
-  // Fullscreen covers the shell body: it starts below the shell header and stops above the shell footer.
+  // Animates the host between its flow place and the fullscreen rectangle with the Web Animations API.
+  // Entering grows from the panel's own right edge. Leaving keeps the host fixed on its final place until the
+  // animation ends, so it does not jump when it returns to the flow.
+  private applySizeChange(fullscreen: boolean): void {
+    const host = this.hostRef.nativeElement
+    const from = host.getBoundingClientRect()
+    this.fullscreen = fullscreen
+    if (fullscreen) {
+      this.fitHeightToViewport()
+      this.animateHost(host, from, host.getBoundingClientRect())
+      return
+    }
+    // The shell removes the fullscreen class of its content after this message, so the flow place is measured in the next task.
+    setTimeout(() => this.returnToFlow(host, from))
+  }
+
+  private returnToFlow(host: HTMLElement, from: DOMRect): void {
+    // Fullscreen was entered again before this frame: the fullscreen layout stays.
+    if (this.fullscreen) {
+      return
+    }
+    this.fitHeightToViewport()
+    const to = host.getBoundingClientRect()
+    if (typeof host.animate !== 'function') {
+      return
+    }
+    Object.assign(host.style, {
+      position: 'fixed',
+      top: `${to.top}px`,
+      left: `${to.left}px`,
+      width: `${to.width}px`,
+      height: `${to.height}px`,
+      zIndex: '1000'
+    })
+    this.animateHost(host, from, to)
+  }
+
+  private animateHost(host: HTMLElement, from: DOMRect, to: DOMRect): void {
+    if (typeof host.animate !== 'function') {
+      return
+    }
+    const animation = host.animate([this.frameOf(from), this.frameOf(to)], {
+      duration: SIZE_TRANSITION_MS,
+      easing: 'ease'
+    })
+    animation.onfinish = () => {
+      // A newer fullscreen change may have started meanwhile; only the latest leave may return the host to the flow.
+      if (!this.fullscreen) {
+        this.clearFullscreenLayout(host)
+        this.fitHeightToViewport()
+      }
+    }
+  }
+
+  private frameOf(rect: DOMRect): Keyframe {
+    return { left: `${rect.left}px`, top: `${rect.top}px`, width: `${rect.width}px`, height: `${rect.height}px` }
+  }
+
   // Both are measured because the shell lays them out and this remote cannot know their heights.
   // The host leaves the header flow before measuring, otherwise the header still reserves the panel's height.
   private applyFullscreenLayout(host: HTMLElement): void {

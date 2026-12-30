@@ -148,8 +148,83 @@ describe('OneCXChatPanelComponent', () => {
 
       await new ChatPanelSizeTopic().publish({ expanded: false, fullscreen: false })
       await fixture.whenStable()
+      await new Promise((resolve) => setTimeout(resolve, 0))
 
       expect(fixture.nativeElement.style.position).toBe('')
+    })
+  })
+
+  describe('fullscreen animation', () => {
+    beforeEach(() => jest.useFakeTimers())
+    afterEach(() => jest.useRealTimers())
+
+    // Drives the same path as the topic subscription, without depending on asynchronous message delivery.
+    const setFullscreen = (fullscreen: boolean) =>
+      (component as unknown as { applySizeChange(value: boolean): void }).applySizeChange(fullscreen)
+    type Finish = { onfinish: (() => void) | null }
+    let animations: Finish[]
+    let host: HTMLElement
+
+    beforeEach(() => {
+      document.body.innerHTML =
+        '<div class="onecx-viewport-wrapper"><header id="ocx_header"></header><footer></footer></div>'
+      setUp()
+      host = fixture.nativeElement
+      animations = []
+      Object.defineProperty(host, 'animate', {
+        configurable: true,
+        value: jest.fn(() => {
+          const animation: Finish = { onfinish: null }
+          animations.push(animation)
+          return animation
+        })
+      })
+    })
+
+    afterEach(() => {
+      jest.restoreAllMocks()
+      document.body.innerHTML = ''
+    })
+
+    it('should animate the host between its flow place and the fullscreen rectangle', () => {
+      setFullscreen(true)
+
+      expect((host as unknown as { animate: jest.Mock }).animate).toHaveBeenCalledWith(
+        [expect.objectContaining({ top: '0px' }), expect.objectContaining({ top: '0px' })],
+        { duration: 300, easing: 'ease' }
+      )
+    })
+
+    it('should keep the host fixed while leaving fullscreen and release it when the animation ends', () => {
+      setFullscreen(true)
+      setFullscreen(false)
+      jest.runOnlyPendingTimers()
+
+      expect(host.style.position).toBe('fixed')
+      animations[1].onfinish?.()
+
+      expect(host.style.position).toBe('')
+    })
+
+    it('should keep fullscreen when it is entered again before the leave task runs', () => {
+      setFullscreen(true)
+      setFullscreen(false)
+      setFullscreen(true)
+
+      jest.runOnlyPendingTimers()
+
+      expect(animations).toHaveLength(2)
+      expect(host.style.position).toBe('fixed')
+    })
+
+    it('should not release the host when fullscreen was entered again during the leave animation', () => {
+      setFullscreen(true)
+      setFullscreen(false)
+      setFullscreen(true)
+      jest.runOnlyPendingTimers()
+
+      expect(host.style.position).toBe('fixed')
+      expect(animations).toHaveLength(2)
     })
   })
 

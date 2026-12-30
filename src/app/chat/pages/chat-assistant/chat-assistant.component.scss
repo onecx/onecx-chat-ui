@@ -21,11 +21,13 @@
     width: min(60rem, 100vw);
   }
 
-  // Fullscreen fills the panel host, which the panel component positions over the shell body.
+  // Fullscreen fills the panel host, which the panel component animates over the shell body.
   // The surface must be opaque, otherwise the shell content underneath shows through.
+  // No width transition here: the host animates the frame, and the content follows it.
   &.chat-panel-open.chat-panel-fullscreen {
     width: 100%;
     background: var(--p-content-background, #ffffff);
+    transition: none;
   }
 }
 
@@ -33,7 +35,9 @@
   width: 30rem;
   height: 100%;
   visibility: hidden;
-  transition: visibility 0.3s;
+  transition:
+    visibility 0.3s,
+    width 0.3s ease;
 
   .chat-panel-open & {
     visibility: visible;
@@ -45,6 +49,7 @@
 
   .chat-panel-fullscreen & {
     width: 100%;
+    transition: none;
   }
 }
 
