@@ -148,16 +148,12 @@ describe('OneCXChatPanelComponent', () => {
 
       await new ChatPanelSizeTopic().publish({ expanded: false, fullscreen: false })
       await fixture.whenStable()
-      await new Promise((resolve) => setTimeout(resolve, 0))
 
       expect(fixture.nativeElement.style.position).toBe('')
     })
   })
 
   describe('fullscreen animation', () => {
-    beforeEach(() => jest.useFakeTimers())
-    afterEach(() => jest.useRealTimers())
-
     // Drives the same path as the topic subscription, without depending on asynchronous message delivery.
     const setFullscreen = (fullscreen: boolean) =>
       (component as unknown as { applySizeChange(value: boolean): void }).applySizeChange(fullscreen)
@@ -195,36 +191,32 @@ describe('OneCXChatPanelComponent', () => {
       )
     })
 
-    it('should keep the host fixed while leaving fullscreen and release it when the animation ends', () => {
+    it('should keep the host fixed while leaving fullscreen', () => {
       setFullscreen(true)
       setFullscreen(false)
-      jest.runOnlyPendingTimers()
 
       expect(host.style.position).toBe('fixed')
+    })
+
+    it('should release the host to the flow when the leave animation ends', () => {
+      setFullscreen(true)
+      setFullscreen(false)
+
       animations[1].onfinish?.()
 
       expect(host.style.position).toBe('')
-    })
-
-    it('should keep fullscreen when it is entered again before the leave task runs', () => {
-      setFullscreen(true)
-      setFullscreen(false)
-      setFullscreen(true)
-
-      jest.runOnlyPendingTimers()
-
-      expect(animations).toHaveLength(2)
-      expect(host.style.position).toBe('fixed')
+      expect(host.style.background).toBe('')
     })
 
     it('should not release the host when fullscreen was entered again during the leave animation', () => {
       setFullscreen(true)
       setFullscreen(false)
       setFullscreen(true)
-      jest.runOnlyPendingTimers()
+
+      animations[1].onfinish?.()
 
       expect(host.style.position).toBe('fixed')
-      expect(animations).toHaveLength(2)
+      expect(animations).toHaveLength(3)
     })
   })
 

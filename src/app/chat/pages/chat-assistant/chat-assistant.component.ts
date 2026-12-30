@@ -175,6 +175,10 @@ export class ChatAssistantComponent implements OnChanges {
 
   toggleFullscreen() {
     this.fullscreen = !this.fullscreen
+    // Leaving fullscreen: apply the normal layout before the panel host measures its flow place.
+    if (!this.fullscreen) {
+      this.cdr.detectChanges()
+    }
     this.publishSize()
   }
 

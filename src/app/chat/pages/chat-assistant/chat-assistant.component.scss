@@ -5,51 +5,46 @@
   overflow: hidden;
 }
 
+// The panel host sizes itself from this content, and this aside fills the host.
+// Its content is right-aligned, so while the host shrinks or grows from the left the content stays on the right edge.
 .chat-panel {
   position: relative;
   height: 100%;
   width: 0;
   overflow: hidden;
-  transition: width 0.3s ease;
+  display: flex;
+  justify-content: flex-end;
 
   &.chat-panel-open {
-    width: 30rem;
-  }
-
-  // Expanded width is capped by the viewport so it never exceeds the screen on narrow windows.
-  &.chat-panel-open.chat-panel-expanded {
-    width: min(60rem, 100vw);
+    width: 100%;
   }
 
   // Fullscreen fills the panel host, which the panel component animates over the shell body.
   // The surface must be opaque, otherwise the shell content underneath shows through.
-  // No width transition here: the host animates the frame, and the content follows it.
   &.chat-panel-open.chat-panel-fullscreen {
-    width: 100%;
     background: var(--p-content-background, #ffffff);
-    transition: none;
   }
 }
 
+// The content width is not transitioned: the panel host measures its flow size from it, and a transitioning width
+// would make the fullscreen animation land on an intermediate size.
 .chat-panel-content {
   width: 30rem;
   height: 100%;
   visibility: hidden;
-  transition:
-    visibility 0.3s,
-    width 0.3s ease;
+  transition: visibility 0.3s;
 
   .chat-panel-open & {
     visibility: visible;
   }
 
+  // Expanded width is capped by the viewport so it never exceeds the screen on narrow windows.
   .chat-panel-expanded & {
     width: min(60rem, 100vw);
   }
 
   .chat-panel-fullscreen & {
     width: 100%;
-    transition: none;
   }
 }
 

@@ -118,7 +118,8 @@ export class OneCXChatPanelComponent implements ocxRemoteComponent, ocxRemoteWeb
 
   // Animates the host between its flow place and the fullscreen rectangle with the Web Animations API.
   // Entering grows from the panel's own right edge. Leaving keeps the host fixed on its final place until the
-  // animation ends, so it does not jump when it returns to the flow.
+  // animation ends, so it does not jump when it returns to the flow. The shell applies the flow layout before the
+  // message is sent, so the flow place can be measured right away.
   private applySizeChange(fullscreen: boolean): void {
     const host = this.hostRef.nativeElement
     const from = host.getBoundingClientRect()
@@ -128,27 +129,24 @@ export class OneCXChatPanelComponent implements ocxRemoteComponent, ocxRemoteWeb
       this.animateHost(host, from, host.getBoundingClientRect())
       return
     }
-    // The shell removes the fullscreen class of its content after this message, so the flow place is measured in the next task.
-    setTimeout(() => this.returnToFlow(host, from))
+    this.returnToFlow(host, from)
   }
 
   private returnToFlow(host: HTMLElement, from: DOMRect): void {
-    // Fullscreen was entered again before this frame: the fullscreen layout stays.
-    if (this.fullscreen) {
-      return
-    }
     this.fitHeightToViewport()
     const to = host.getBoundingClientRect()
     if (typeof host.animate !== 'function') {
       return
     }
+    // The host paints its own surface while it shrinks, so the shell behind does not show through.
     Object.assign(host.style, {
       position: 'fixed',
       top: `${to.top}px`,
       left: `${to.left}px`,
       width: `${to.width}px`,
       height: `${to.height}px`,
-      zIndex: '1000'
+      zIndex: '1000',
+      background: 'var(--p-content-background, #ffffff)'
     })
     this.animateHost(host, from, to)
   }
@@ -188,7 +186,7 @@ export class OneCXChatPanelComponent implements ocxRemoteComponent, ocxRemoteWeb
   }
 
   private clearFullscreenLayout(host: HTMLElement): void {
-    Object.assign(host.style, { position: '', top: '', left: '', width: '', zIndex: '' })
+    Object.assign(host.style, { position: '', top: '', left: '', width: '', zIndex: '', background: '' })
   }
 
   ocxInitRemoteComponent(config: RemoteComponentConfig): void {
