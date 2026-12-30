@@ -114,16 +114,24 @@ describe('ChatHeaderComponent', () => {
       expect(fullscreenButton().getAttribute('aria-label')).toBe('Fullscreen Chat Assistant')
     })
 
-    it('should show restore and exit labels and icons while expanded and fullscreen', () => {
+    it('should hide expand and show the exit icon while fullscreen', () => {
       fixture.componentRef.setInput('showExpand', true)
       fixture.componentRef.setInput('expanded', true)
       fixture.componentRef.setInput('fullscreen', true)
       fixture.detectChanges()
 
-      expect(expandButton().getAttribute('aria-label')).toBe('Restore Chat Assistant size')
+      expect(expandButton()).toBeFalsy()
       expect(fullscreenButton().getAttribute('aria-label')).toBe('Exit fullscreen')
+      expect(fixture.nativeElement.querySelector('#chat_header_fullscreen_button .pi-window-minimize')).toBeTruthy()
+    })
+
+    it('should show restore label and expand icon while expanded but not fullscreen', () => {
+      fixture.componentRef.setInput('showExpand', true)
+      fixture.componentRef.setInput('expanded', true)
+      fixture.detectChanges()
+
+      expect(expandButton().getAttribute('aria-label')).toBe('Restore Chat Assistant size')
       expect(fixture.nativeElement.querySelector('#chat_header_expand_button .pi-window-minimize')).toBeTruthy()
-      expect(fixture.nativeElement.querySelector('#chat_header_fullscreen_button .pi-compress')).toBeTruthy()
     })
 
     it('should emit expandClicked and fullscreenClicked when the buttons are clicked', () => {

@@ -19,7 +19,7 @@
   </div>
 
   <div class="ml-auto flex align-items-center">
-    @if (showExpand) {
+    @if (showExpand && !fullscreen) {
       <p-button
         [icon]="expanded ? 'pi pi-window-minimize' : 'pi pi-window-maximize'"
         id="chat_header_expand_button"
@@ -31,8 +31,10 @@
         [ariaLabel]="(expanded ? 'CHAT.HEADER.COLLAPSE' : 'CHAT.HEADER.EXPAND') | translate"
         [pTooltip]="(expanded ? 'CHAT.HEADER.COLLAPSE' : 'CHAT.HEADER.EXPAND') | translate"
       />
+    }
+    @if (showExpand) {
       <p-button
-        [icon]="fullscreen ? 'pi pi-compress' : 'pi pi-expand'"
+        [icon]="fullscreen ? 'pi pi-window-minimize' : 'pi pi-expand'"
         id="chat_header_fullscreen_button"
         severity="contrast"
         (onClick)="fullscreenClicked.emit()"
